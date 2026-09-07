@@ -14,6 +14,8 @@ Defaults block YouTube (including youtu.be), Instagram, Reddit and TikTok, every
 
 After editing extension code, reload its card in `chrome://extensions` and reopen settings/blocked pages.
 
+The settings, blocked page, and confirmation dialog follow your device's light/dark appearance automatically, including changes made while a page is open. Light mode uses warm paper and forest green; dark mode uses deep evergreen, sage, and warm off-white. For CSS-only updates, refresh the open extension page to load the new stylesheet; saved windows are unaffected.
+
 ## Current scope
 
 Version 0.1 implements domain blocking, arbitrary weekly windows, a local blocked page, top-three focus goals, and exact-phrase confirmation for weakening boundaries. It supports overnight and overlapping windows. It does not yet grant exceptions, call Ollama, count grants, or show a history dashboard. See [PLAN.md](PLAN.md).

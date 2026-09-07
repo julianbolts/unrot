@@ -43,6 +43,12 @@ Passed:
 
 Screenshots generated in ignored `test-results/`: settings, blocked screen, confirmation, narrow settings. Settings and blocked screenshots visually inspected.
 
+## Theme verification — 2026-09-07
+
+An isolated Chrome for Testing profile verified live light → dark → light switching without reloading, native dark time inputs, unchanged saved settings, and no horizontal overflow at 390px. Settings, blocked page and grandma dialog screenshots were visually inspected. Measured dark-theme foreground/background text pairs exceeded 4.5:1 contrast (lowest tested pair: secondary text on input surfaces, 6.86:1). No blocking logic or saved settings were changed by the theme update.
+
+Screenshots: `test-results/theme-dark-settings.png`, `theme-dark-blocked.png`, `theme-dark-grandma.png`, `theme-dark-mobile.png`, and `theme-light-settings.png`.
+
 ## Remaining manual checks
 
 - Real YouTube and the user's specific player extension together (extension name is still unknown).
