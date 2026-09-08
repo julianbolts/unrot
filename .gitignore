@@ -1,3 +1,21 @@
 node_modules/
 .DS_Store
 test-results/
+playwright-report/
+coverage/
+*.log
+
+# Local configuration and credentials; sanitized examples may be committed.
+.env
+.env.*
+!.env.example
+!.env.*.example
+.npmrc
+
+# Extension signing keys and generated packages.
+*.pem
+*.key
+*.p12
+*.pfx
+*.crx
+/dist/
