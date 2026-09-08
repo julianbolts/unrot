@@ -1,11 +1,12 @@
 export const DEFAULT_SETTINGS = {
   version: 1,
-  domains: ['youtube.com', 'youtu.be', 'instagram.com', 'reddit.com', 'tiktok.com'],
+  domains: ['facebook.com','instagram.com','news.ycombinator.com','reddit.com','tiktok.com','x.com','youtu.be','youtube.com'],
   schedules: [
-    { id: 'weekdays', name: 'Weekdays', days: [1, 2, 3, 4, 5], start: '04:00', end: '20:00' },
-    { id: 'weekends', name: 'Weekends', days: [0, 6], start: '04:00', end: '20:00' },
+    { id: 'work-days', name: 'Work days', days: [1, 2, 3, 4, 5], start: '00:00', end: '18:30' },
+    { id: 'work-nights', name: 'Work nights', days: [0, 1, 2, 3, 4], start: '22:30', end: '23:59' },
+    { id: 'weekends', name: 'Weekends', days: [0, 6], start: '23:00', end: '06:00' },
   ],
-  focus: '',
+  focus: 'Building cool stuff!',
 };
 
 export function minutes(time) {
