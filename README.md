@@ -1,6 +1,10 @@
 # Unrot
 
-Private Chrome website blocking with flexible weekly schedules. No build step or runtime dependencies.
+Unrot helps you claw back your productive hours and stop doom scrolling endlessly. Private Chrome website blocking with flexible weekly schedules. 
+
+No build steps or dependencies. Simple javascript/css/html so you can see vet what it does without a developer setup.
+
+No data collection or storing of browser history.
 
 ## Load locally
 
