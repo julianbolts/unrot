@@ -6,19 +6,29 @@ No build steps or dependencies. Simple javascript/css/html so you can see vet wh
 
 No data collection or storing of browser history.
 
+<figure>
+  <img src="assets/unrot-block-page-screenshot.png" alt="Example: Blocking youtube.com page">
+  <figcaption align="center">Blocking youtube.com</figcaption>
+</figure>
+
 ## Load locally
 
 1. Open `chrome://extensions` in Chrome 120 or later.
 2. Enable **Developer mode**.
 3. Click **Load unpacked** and select the `extension` folder in this project (not the project root).
-4. Pin Unrot. Click its toolbar icon to open settings.
-5. Set domains and separate weekday/weekend windows, then **Save boundaries**.
+4. Pin Unrot. Click its toolbar icon to open settings (or _Extension options_ from Chrome extensions page).
+5. Set domains to block, change/edit the time windows, declare what you're focusing on. When done, click **Save boundaries**.
 
-Defaults block YouTube (including youtu.be), Instagram, Reddit and TikTok, every day 04:00–20:00 in your device timezone. Already-open matching tabs are redirected during focus hours. Save any work in those tabs before loading. Turn off StayFocusd while evaluating Unrot so its rules do not mask these results.
+Defaults block common distractors like YouTube (including youtu.be), Instagram, Reddit, TikTok, during working hours and during bedtime hours, in your device timezone. Already-open matching tabs are redirected during focus hours. Note: save any work in those tabs before loading.
 
-After editing extension code, reload its card in `chrome://extensions` and reopen settings/blocked pages.
 
-The settings, blocked page, and confirmation dialog follow your device's light/dark appearance automatically, including changes made while a page is open. Light mode uses warm paper and forest green; dark mode uses deep evergreen, sage, and warm off-white. For CSS-only updates, refresh the open extension page to load the new stylesheet; saved windows are unaffected.
+<figure>
+  <img src="assets/unrot-settings-page-screenshot.png.png" alt="Settings page">
+  <figcaption align="center">Settings page</figcaption>
+</figure>
+
+
+If modifying the code, simply reload its card in `chrome://extensions` and reopen settings/blocked pages.
 
 ## Current scope
 
