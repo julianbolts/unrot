@@ -49,6 +49,12 @@ An isolated Chrome for Testing profile verified live light → dark → light sw
 
 Screenshots: `test-results/theme-dark-settings.png`, `theme-dark-blocked.png`, `theme-dark-grandma.png`, `theme-dark-mobile.png`, and `theme-light-settings.png`.
 
+## Screenshot refresh — 2026-09-08
+
+Run `node tests/capture-screenshots.mjs` with Playwright available (or set `PLAYWRIGHT_PATH` and `CHROMIUM_PATH` as above). The script uses a disposable profile and local extension pages; it never changes the user's saved schedules.
+
+The refreshed set contains light/dark settings, schedule sections, blocked pages, confirmation dialogs, narrow settings, and 1920px-wide settings/blocked pages showing both bamboo clusters. Original filenames are refreshed as light-theme aliases. Screenshots are viewport captures: full-page captures misrepresent the fixed background below the viewport. Blocked-page captures use demo goals and an all-day schedule in the disposable profile so they are reproducible at any hour.
+
 ## Remaining manual checks
 
 - Real YouTube and the user's specific player extension together (extension name is still unknown).
