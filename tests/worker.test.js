@@ -6,7 +6,6 @@ test('worker integration: save schedules, block existing tabs, recheck SPA URLs,
   function event() { const listeners = []; return { listeners, addListener(fn) { listeners.push(fn); } }; }
   const origin = 'chrome-extension://unrot/';
   const store = { settings: { ...DEFAULT_SETTINGS, schedules: [] } };
-  let rules = [{ id: 1, action: { type: 'redirect' } }];
   const overlays = new Map();
   const alarms = new Map();
   const tabs = new Map([[1, { id: 1, url: 'https://youtube.com/watch?v=one' }], [2, { id: 2, url: 'https://example.com/' }]]);
@@ -14,7 +13,6 @@ test('worker integration: save schedules, block existing tabs, recheck SPA URLs,
   globalThis.chrome = {
     runtime: { id: 'unrot', getURL: path => origin + path, onInstalled: event(), onStartup: event(), onMessage: event(), openOptionsPage: async () => {} },
     storage: { local: { get: async key => ({ [key]: store[key] }), set: async data => Object.assign(store, data), setAccessLevel: async () => {} }, onChanged: event() },
-    declarativeNetRequest: { getDynamicRules: async () => rules, updateDynamicRules: async value => { rules = value.addRules; } },
     alarms: { onAlarm: event(), create: async (name, data) => alarms.set(name, data), get: async name => alarms.get(name), clear: async name => alarms.delete(name) },
     action: { onClicked: event(), setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} },
     tabs: { sendMessage: async (id, message) => overlays.set(id, message), query: async () => [...tabs.values()], get: async id => { if (!tabs.has(id)) throw new Error('Closed'); return tabs.get(id); }, update: async (id, update) => { Object.assign(tabs.get(id), update); updates.push({ id, ...update }); } },
@@ -25,14 +23,12 @@ test('worker integration: save schedules, block existing tabs, recheck SPA URLs,
   const listener = chrome.runtime.onMessage.listeners[0];
   const send = (message, sender = { id: 'unrot', url: `${origin}options.html` }) => new Promise(resolve => listener(message, sender, resolve));
   assert.equal((await send({ type: 'status' })).active, false);
-  assert.deepEqual(rules, [], 'Existing redirect rules are removed on upgrade');
   // Two contiguous windows cover every instant without an ambiguous equal-time range.
   const allDay = { ...DEFAULT_SETTINGS, schedules: [
     { id: 'a', name: 'A', days: [0,1,2,3,4,5,6], start: '00:00', end: '12:00' },
     { id: 'b', name: 'B', days: [0,1,2,3,4,5,6], start: '12:00', end: '00:00' },
   ] };
   assert.equal((await send({ type: 'saveSettings', settings: allDay })).ok, true);
-  assert.equal(rules.length, 0);
   assert.equal(overlays.get(1).blocked, true);
   assert.equal(overlays.get(2).blocked, false);
   assert.equal(tabs.get(1).url, 'https://youtube.com/watch?v=one');
@@ -45,7 +41,6 @@ test('worker integration: save schedules, block existing tabs, recheck SPA URLs,
   assert.equal((await send({ type: 'saveSettings', settings: { ...allDay, schedules: [] } }, blockedSender)).ok, false);
   assert.equal((await send({ type: 'retryNavigation', url: 'https://youtube.com/' }, blockedSender)).ok, false);
   await send({ type: 'saveSettings', settings: { ...allDay, schedules: [] } });
-  assert.equal(rules.length, 0);
   assert.equal((await send({ type: 'retryNavigation', url: 'javascript:alert(1)' }, blockedSender)).ok, false);
   assert.equal((await send({ type: 'retryNavigation', url: 'https://youtube.com/' }, blockedSender)).ok, true);
   assert.equal(tabs.get(1).url, 'https://youtube.com/shorts/another');

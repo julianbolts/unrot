@@ -50,12 +50,6 @@ async function enforceTab(tabId, current) {
 
 async function reconcile() {
   const current = await settings();
-  // Migration: dynamic redirect rules survive extension updates. Retain the DNR
-  // permission only to remove rules left by the previous blocking mechanism.
-  const existing = await chrome.declarativeNetRequest.getDynamicRules();
-  if (existing.length) {
-    await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: existing.map(r => r.id), addRules: [] });
-  }
   const transition = nextTransition(current);
   if (transition) await chrome.alarms.create('boundary', { when: transition.getTime() });
   else await chrome.alarms.clear('boundary');

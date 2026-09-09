@@ -40,7 +40,6 @@ Blocking masks the top-level page; the underlying site still loads and runs, inc
 
 - `storage`: settings in `chrome.storage.local`, restricted to trusted extension contexts. No Chrome sync.
 - `scripting` + HTTP/HTTPS host access: insert the overlay into already-open tabs. A top-level content script handles new documents. Broad host access supports arbitrary user-entered domains; it is not permission to track them.
-- `declarativeNetRequestWithHostAccess`: retained only to remove old redirect rules when upgrading. Unrot no longer creates network blocking or redirect rules.
 - `webNavigation`: recheck top-level URLs when a page changes URL without a full load.
 - `alarms`: schedule boundaries, startup/wake recovery and a one-minute reconciliation timer.
 - No analytics, external images/fonts/scripts, accounts, remote redirects, or network calls. The current content security policy disables outgoing connections. A later Ollama milestone will add loopback-only access.
