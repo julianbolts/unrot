@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DEFAULT_SETTINGS, validateSettings, normalizeDomain, domainMatches, scheduleActive, isFocusTime, shouldBlock, nextTransition, focusDayKey, weakensProtection, makeRules, focusGoals } from '../extension/core.js';
+import { DEFAULT_SETTINGS, validateSettings, normalizeDomain, domainMatches, scheduleActive, isFocusTime, shouldBlock, nextTransition, focusDayKey, weakensProtection, focusGoals } from '../extension/core.js';
 
 const settings = validateSettings(DEFAULT_SETTINGS);
 const local = value => new Date(value);
@@ -27,8 +27,8 @@ test('overlaps do not report a false end-of-block transition', () => {
   assert.equal(nextTransition(custom, local('2026-09-07T20:00:00')).getTime(), local('2026-09-14T04:00:00').getTime());
 });
 test('spring-forward and fall-back transitions use wall-clock dates', () => {
-  assert.equal(nextTransition(settings, local('2026-03-08T01:59:00')).getTime(), local('2026-03-08T04:00:00').getTime());
-  assert.equal(nextTransition(settings, local('2026-11-01T00:59:00')).getTime(), local('2026-11-01T04:00:00').getTime());
+  assert.equal(nextTransition(settings, local('2026-03-08T01:59:00')).getTime(), local('2026-03-08T06:00:00').getTime());
+  assert.equal(nextTransition(settings, local('2026-11-01T00:59:00')).getTime(), local('2026-11-01T06:00:00').getTime());
 });
 test('focus day rolls at 4am, including month/year and DST changes', () => {
   assert.equal(focusDayKey(local('2026-01-01T03:59:59')), '20251231');
@@ -46,7 +46,7 @@ test('domains match exact hosts and subdomains, never lookalikes or URL text', (
   assert.equal(shouldBlock('https://example.com/?url=youtube.com', settings, now), false);
   assert.equal(shouldBlock('https://m.youtube.com/watch?v=abc', settings, now), true);
   assert.equal(shouldBlock('chrome-extension://id/options.html', settings, now), false);
-  assert.equal(shouldBlock('https://youtube.com/', settings, local('2026-09-07T23:00:00')), false);
+  assert.equal(shouldBlock('https://youtube.com/', settings, local('2026-09-07T21:00:00')), false);
 });
 test('invalid and empty configuration is handled explicitly', () => {
   assert.throws(() => validateSettings({ ...settings, schedules: [window([], '04:00', '20:00')] }));
@@ -60,20 +60,16 @@ test('weakening detects removed domains and time, without penalizing expanded co
   assert.equal(weakensProtection(settings, { ...settings, domains: ['youtube.com'] }), true);
   assert.equal(weakensProtection(settings, { ...settings, domains: [...settings.domains, 'example.com'] }), false);
   assert.equal(weakensProtection(settings, { ...settings, schedules: [window([1,2,3,4,5], '04:00', '20:00')] }), true);
-  const broad = { ...settings, schedules: [window([0,1,2,3,4,5,6], '03:00', '21:00')] };
+  const broad = { ...settings, schedules: [window([0,1,2,3,4,5,6], '00:00', '12:00'), window([0,1,2,3,4,5,6], '12:00', '00:00')] };
   assert.equal(weakensProtection(settings, broad), false);
   assert.equal(weakensProtection({ ...settings, domains: ['news.example.com'] }, { ...settings, domains: ['example.com'] }), false);
 });
-test('DNR redirects locally and filters documents only', () => {
-  const rules = makeRules(settings, 'chrome-extension://unrot', local('2026-09-07T12:00:00'));
-  assert.deepEqual(rules[0].condition.resourceTypes, ['main_frame']);
-  assert.equal(rules[0].action.redirect.regexSubstitution, 'chrome-extension://unrot/blocked.html#\\1');
-  assert.deepEqual(makeRules(settings, 'chrome-extension://unrot', local('2026-09-07T23:00:00')), []);
-});
-test('manifest has no page injection or outbound networking', () => {
+test('manifest injects only top-level overlays and disallows outbound extension networking', () => {
   const manifest = JSON.parse(readFileSync(new URL('../extension/manifest.json', import.meta.url)));
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.content_scripts, undefined);
+  assert.deepEqual(manifest.content_scripts, [{ matches: ['http://*/*', 'https://*/*'], js: ['content.js'], run_at: 'document_start' }]);
+  assert.ok(manifest.permissions.includes('scripting'));
+  assert.deepEqual(manifest.web_accessible_resources[0].resources, ['blocked.html']);
   assert.match(manifest.content_security_policy.extension_pages, /connect-src 'none'/);
   assert.equal(manifest.permissions.includes('history'), false);
   assert.equal(manifest.permissions.includes('webRequestBlocking'), false);

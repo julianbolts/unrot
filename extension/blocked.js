@@ -1,6 +1,13 @@
 import { focusGoals, shouldBlock } from './core.js';
 import { request, transitionLabel } from './ui.js';
 const $ = id => document.getElementById(id);
+for (const link of document.querySelectorAll('a[href="options.html"]')) {
+  link.onclick = async event => {
+    event.preventDefault();
+    try { await request('openOptions'); }
+    catch (error) { $('error').textContent = error.message; }
+  };
+}
 let target;
 function readTarget() {
   target = null;

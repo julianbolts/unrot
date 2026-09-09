@@ -41,9 +41,9 @@ function readForm() {
 }
 
 function showStatus(status) {
-  $('state').textContent = status.active ? 'Focus is protected.' : 'You’re outside a focus block.';
-  $('transition').textContent = status.nextTransition ? `${status.active ? 'Next break' : 'Next focus block'} · ${transitionLabel(status.nextTransition)}` : 'No upcoming schedule change';
-  document.querySelector('.status-dot').classList.toggle('inactive', !status.active);
+  $('state').textContent = status.warning ? 'Unrot needs a reload.' : status.active ? 'Focus is protected.' : 'You’re outside a focus block.';
+  $('transition').textContent = status.warning || (status.nextTransition ? `${status.active ? 'Next break' : 'Next focus block'} · ${transitionLabel(status.nextTransition)}` : 'No upcoming schedule change');
+  document.querySelector('.status-dot').classList.toggle('inactive', !!status.warning || !status.active);
 }
 
 function confirmWeakening() {
@@ -61,7 +61,7 @@ $('settings-form').addEventListener('submit', async event => {
     const next = readForm();
     if (weakensProtection(saved, next) && !await confirmWeakening()) return;
     const status = await request('saveSettings', { settings: next }); saved = status.settings;
-    dirty = false; showStatus(status); $('feedback').textContent = 'Saved on this device. Your boundaries are active.';
+    dirty = false; showStatus(status); $('feedback').textContent = status.warning ? `Saved on this device. ${status.warning}` : 'Saved on this device. Your boundaries are active.';
   } catch (error) { $('feedback').textContent = error.message; }
   finally { $('save').disabled = false; }
 });

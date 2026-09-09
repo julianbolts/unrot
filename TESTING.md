@@ -2,6 +2,24 @@
 
 Verified on 2026-09-07. This is the local-blocking milestone; exception grants, Ollama and counts are not yet implemented.
 
+## Overlay blocking — 2026-09-09
+
+The current implementation masks the original document with a full-screen extension iframe. The redirect results below are historical.
+
+- `npm test`: 10 tests pass, covering schedules, domain matching, manifest constraints, migration cleanup of legacy redirect rules, overlay state messages, release without parent navigation, and restricted settings mutations. Three old schedule expectations were aligned with the current defaults; production schedules were unchanged.
+- `tests/browser-smoke.mjs`: passes in a disposable Chrome for Testing profile with local fixture domains. Existing and fresh tabs retain their website URL; blocking preserves browser history and unsaved form data. The iframe fills the viewport with a 5px inset at desktop and 390px widths, and the opaque border and iframe theme follow live device preference changes. A transformed page root, conflicting page iframe styles, and restrictive `frame-src 'none'` / `style-src 'none'` policies do not alter the overlay.
+- Actual disable/re-enable through `chrome://extensions` preserves the original website tab and unsaved input. Cleanup removes the mask and restores page interaction; re-enabling covers the existing tab once. Refresh is the fallback if Chrome leaves injected DOM behind.
+- SPA URL changes update the iframe destination. Reload reapplies the mask, settings links open the extension options, allowed-site subresources still run, and relaxing boundaries removes masks automatically.
+- Screenshots `test-results/overlay-light.png` and `overlay-dark.png` show the full overlay with its 5px edge. Both screenshots were visually inspected.
+
+## Existing-installation upgrade — 2026-09-09
+
+`tests/browser-upgrade.mjs` reproduced enabling an existing unpacked installation after changing its manifest on disk. Chrome retained the old manifest, leaving `chrome.scripting` unavailable. Clicking the card’s developer-mode reload arrow loaded the new manifest and restored blocking without reinstalling. Saved schedules/goals, the original website tab, and unsaved form input all survived.
+
+The worker now checks API availability, emits one actionable reload notice per worker lifetime, and displays an `!` badge plus a settings-page notice. It continues servicing settings and existing content scripts. It avoids injecting into allowed tabs without a content script. `npm test` passes 11 tests, including repeated reconciliation/navigation without scripting and recovery when the API becomes available.
+
+Run the upgrade test with the same `PLAYWRIGHT_PATH` and `CHROMIUM_PATH` variables as the browser smoke test. It uses a temporary extension copy and disposable profile; it does not alter the installed extension or normal browser profile.
+
 ## Automated checks
 
 `npm test` — 11 tests passed on Node 26.7.0 with America/New_York timezone.

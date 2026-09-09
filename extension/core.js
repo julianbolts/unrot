@@ -105,12 +105,3 @@ export function weakensProtection(before, after) {
   }
   return false;
 }
-
-export function makeRules(settings, extensionOrigin, now = new Date()) {
-  if (!settings.domains.length || !isFocusTime(settings, now)) return [];
-  return [{
-    id: 1, priority: 1,
-    action: { type: 'redirect', redirect: { regexSubstitution: `${extensionOrigin}/blocked.html#\\1` } },
-    condition: { regexFilter: '^(https?://.*)$', requestDomains: settings.domains, resourceTypes: ['main_frame'] },
-  }];
-}
