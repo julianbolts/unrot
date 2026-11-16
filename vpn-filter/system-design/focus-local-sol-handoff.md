@@ -2,9 +2,9 @@
 
 November 16, 2026. Canonical specification for the revised, single-laptop MVP. Supersedes `focus-network-implementation-brief.md`. This is a build specification, not a tested implementation.
 
-**Objective.** Block distracting services during work periods on the same laptop that runs the filter. Local browser portal for three timed exceptions per period. Free/open-source software; local hardware and state; no paid service, hosted application, browser extension, VPN or additional Wi-Fi network.
+**Objective.** Block distracting services during work periods on the same laptop that runs the filter. Local browser portal for three timed exceptions per period. Open-source filter/application code, using the user-approved existing Docker Desktop; local hardware and state; no paid service, hosted application, browser extension, VPN or additional Wi-Fi network.
 
-**Target and defaults.** Target the current macOS laptop first; verify OS/architecture through read-only discovery before selecting binaries. Use Colima with Docker Engine/Compose in a dedicated profile. Keep the application portable, but Windows/Linux installation is outside this release. Start with YouTube as the only configured service. Three exceptions per period, ten minutes each, capped at period end. All tabs/apps using this laptop’s system DNS share the policy. These are editable configuration defaults. Work hours must be supplied explicitly; ship an example schedule without silently enabling it.
+**Target and defaults.** Target the current macOS laptop first; verify OS/architecture through read-only discovery before selecting binaries. Use the existing Docker Desktop with Compose and explicit context `desktop-linux`. The user authorizes Docker Desktop for personal use; do not introduce a second runtime. Keep the application portable, but Windows/Linux installation is outside this release. Start with YouTube as the only configured service. Three exceptions per period, ten minutes each, capped at period end. All tabs/apps using this laptop’s system DNS share the policy. These are editable configuration defaults. Work hours must be supplied explicitly; ship an example schedule without silently enabling it.
 
 **Scope boundaries.** No router management, device registration, DHCP server, network forwarding, traffic interception, certificates, per-tab/video exceptions, forced DNS interception or packet-filter kill switch. The user can deliberately bypass the system. Browser private DNS, Private Relay and other VPNs can also bypass or conflict with it; the setup guide must explain how to use system DNS. Cached addresses and ongoing streams may outlast an exception. Blocked HTTPS navigation produces a normal browser error, not a custom redirect. The local portal is the custom page.
 
@@ -16,7 +16,7 @@ flowchart TB
         apps[Browsers and apps]
         osdns[System DNS setting]
         browser[Portal browser tab]
-        subgraph vm[Dedicated Colima VM]
+        subgraph vm[Existing Docker Desktop runtime]
             agh[AdGuard Home]
             unbound[Unbound recursive DNS]
             focus[focusd: portal and controller]
@@ -33,15 +33,13 @@ flowchart TB
     apps -->|Normal HTTPS, existing connection| websites[Websites]
 ```
 
-**Networking decision — prove this first.** Prefer a private, host-reachable VM IP using Colima `network.address: true`, shared mode, rather than bridging onto the household LAN. Publish AdGuard’s TCP and UDP port 53 on that VM interface. Set the selected macOS network service’s DNS server to that address only after testing. Discover the actual address; never assume a hardcoded one. Restrict DNS access to the host/required VM sources and verify another household device cannot query it.
-
-Colima’s documented default port forwarder is SSH/TCP-only; its gRPC forwarder supports UDP but is marked experimental. A published UDP container port alone therefore does not prove macOS can reach it through localhost. A host-reachable VM address avoids depending on that forwarding path. Validate against the installed version; if this approach fails, produce a concrete alternative and its tradeoffs before changing the architecture. [Colima configuration](https://raw.githubusercontent.com/abiosoft/colima/main/embedded/defaults/colima.yaml), [Lima networking](https://lima-vm.io/docs/config/network/)
+**Networking decision — prove this first.** Use the existing Docker Desktop engine (`--context desktop-linux`). Publish AdGuard DNS on `127.0.0.1:53` for both TCP and UDP. The future explicit enable command sets the chosen macOS service's DNS to `127.0.0.1` after successful tests. No VM-IP discovery, bridged network or additional runtime. Verify host TCP and UDP lookups and confirm household devices cannot query the listener. [Docker Desktop networking](https://docs.docker.com/desktop/features/networking/)
 
 | Endpoint | Exposure |
 |---|---|
-| AdGuard DNS | Host-reachable VM address, TCP/UDP 53; no household LAN service |
-| Portal | `http://127.0.0.1:8787`; literal address works even if DNS is broken |
-| AdGuard control API | Compose network only; diagnostic host exposure disabled by default |
+| AdGuard DNS | `127.0.0.1:53`, TCP/UDP; no household LAN service |
+| Portal | `http://127.0.0.1:10002`; literal address works even if DNS is broken |
+| AdGuard control API | Compose network plus loopback `http://127.0.0.1:10001` → container TCP 10001, authenticated |
 | Unbound DNS | Compose network only; never a second resolver advertised to the laptop |
 | SQLite | Private persistent volume; no network endpoint |
 
@@ -51,16 +49,16 @@ Configure AdGuard’s upstream explicitly to Unbound. Use container service disc
 
 **Host integration and reversible installation.** Implement a host-side `focusctl` script with `up`, `doctor`, `enable`, `status`, `disable`, `down`, and `backup` commands. The normal test suite never changes system DNS.
 
-- `up`: start the dedicated VM/profile and services without editing host DNS. Keep other Colima profiles/contexts untouched; use explicit runtime context flags.
+- `up`: check Docker Desktop availability and start only project services without editing host DNS. Use explicit `--context desktop-linux`; preserve all unrelated workloads.
 - `doctor`: verify UDP/TCP DNS, IPv4/IPv6 record handling, upstream recursion, portal binding, API health, installed versions, persistence and active macOS resolver configuration. Report VPN/private-DNS conflicts that can be detected; never claim all application overrides are detectable.
 - `enable --service <name>`: snapshot the selected macOS network service’s original DNS configuration to durable host storage, including whether it used automatic/DHCP DNS. Probe the full path, change that service’s DNS, then verify resolution using a macOS system-resolver API. Roll back on failure. Repeated enable must not overwrite the original snapshot with the filter address.
 - `disable`: restore the saved configuration exactly. Must work with the VM, portal and Internet all down. Only restore a service if its current DNS still matches the value this tool installed; otherwise report the conflict and preserve the user’s newer setting. Keep quota/history intact.
-- `down`: restore DNS before stopping the owned runtime; refuse to stop automatically if restoration fails. Do not stop unrelated workloads.
+- `down`: restore DNS before stopping only the project containers (never Docker Desktop); refuse to stop automatically if restoration fails. Do not stop unrelated workloads.
 - `backup`: use a consistent SQLite backup plus configuration/export; never copy a live database file while ignoring its WAL.
 
 Do not disable IPv6 globally. Manage the selected service’s resolver list without leaving an unfiltered secondary DNS server. Test A, AAAA and HTTPS/SVCB responses. Scoped VPN resolvers, corporate split DNS, captive portals and newly created network services are compatibility boundaries: diagnose, document and allow manual disable. Restoring DNS is an explicit bypass, not a quota reset.
 
-Provide opt-in login startup only after `up`/`enable`/`disable` work. The local VM may be unavailable before login or while stopped; explain this plainly. A startup helper should detect VM-IP changes and repair the installed resolver only when the current setting still matches its recorded ownership. Do not install a persistent privileged daemon for the MVP. If address repair needs privileges, report the exact command to run. Startup must remain possible with no working host DNS.
+Provide opt-in login startup only after `up`/`enable`/`disable` work. Docker Desktop must be running for the local resolver to work; if it is stopped, restore prior DNS using `disable`. No separate VM lifecycle, VM-IP repair, privileged daemon or runtime installer. Startup must remain possible with no working host DNS.
 
 **Policy behavior.** The controller is the only writer of distraction schedules and blocked-service settings. Use AdGuard’s global service list; no per-client configuration. Keep AdGuard protection enabled and its independent pause schedule empty. Do not implement exceptions by globally disabling all protection.
 
@@ -207,7 +205,7 @@ app/
   internal/{policy,store,adguard,reconcile,httpapi}/
   web/
   migrations/
-  deploy/{compose.yaml,adguard/,unbound/,colima/}
+  deploy/{compose.yaml,adguard/,unbound/}
   scripts/focusctl
   tests/integration/
   config.example.yaml
@@ -215,11 +213,11 @@ app/
   LICENSE
 ```
 
-Use Go’s HTTP server, embedded static assets and a maintained SQLite driver. Minimal dependencies; no frontend framework required. MIT-license original code and preserve dependency licenses. Pin Go, dependencies, images and API expectations; no `latest` in deployment. Support native CPU architecture. Start with a small dedicated VM allocation around one CPU and 1 GiB RAM, measure actual behavior and adjust rather than promise a footprint. Keep caches/logs bounded. Do not introduce Kubernetes, Redis, message queues or cloud CI as requirements.
+Use Go’s HTTP server, embedded static assets and a maintained SQLite driver. Minimal dependencies; no frontend framework required. MIT-license original code and preserve dependency licenses. Pin Go, dependencies, images and API expectations; no `latest` in deployment. Support native CPU architecture. Reuse Docker Desktop’s current resource allocation; measure project memory use and bound logs/caches. Keep caches/logs bounded. Do not introduce Kubernetes, Redis, message queues or cloud CI as requirements.
 
 **Implementation milestones.** Each milestone should produce reviewable code and the evidence listed, not only documentation.
 
-1. **Connectivity spike.** Dedicated VM, AdGuard, Unbound. Host can resolve with explicit server selection over UDP and TCP. Block/unblock YouTube via API. Confirm portal TCP binding strategy. Record exact versions, VM address behavior, restart behavior and exclusion from the household LAN. No host DNS changes.
+1. **Connectivity spike.** Existing Docker Desktop, AdGuard, Unbound. Host can resolve with explicit server selection over UDP and TCP. Block/unblock YouTube via API. Confirm portal TCP binding strategy. Record exact versions, localhost port publication, restart behavior and exclusion from the household LAN. No host DNS changes.
 2. **Durable policy core.** Configuration, periods, grants, quotas, API adapter and reconciliation with an injectable clock. Unit/integration tests for concurrent requests, idempotency, expiry, schedule edits, daylight-saving transitions and failure recovery.
 3. **Working portal.** Complete status/request/close flow with persistence. A real exception changes real DNS policy; no mocked enforcement in the delivered UI. Show uncertainty accurately.
 4. **Host integration.** Reversible `focusctl`, health checks, backup and startup documentation. Exercise enable/disable first on an explicitly selected test network service or disposable setup. Prepare the live-laptop enable step without running it during unattended development.
@@ -239,4 +237,4 @@ Use Go’s HTTP server, embedded static assets and a maintained SQLite driver. M
 - Data survives container replacement and VM restart. Backup/restore preserves consumed quotas and fixed deadlines.
 - The UI and runbook state DNS-only limits, private-DNS/VPN bypasses and the controller-outage limitation.
 
-**First deliverable for Sol.** Finish the connectivity spike, then a vertical slice: one scheduled period, YouTube block, one durable pass, expiry, and recovery after controller termination. Do not rebuild the abandoned multi-device network architecture. If platform behavior conflicts with the specified transport, show the evidence and a minimal correction before broadening scope.
+**First deliverable for Sol.** Finish the connectivity spike, then a vertical slice: one scheduled period, YouTube block, one durable pass, expiry, and recovery after controller termination. Do not rebuild the abandoned multi-device network architecture. If platform behavior conflicts with the localhost port publishing, show the evidence and a minimal correction before broadening scope.
