@@ -73,6 +73,26 @@ def status():
     return 0 if ready else 2
 
 
+def wait_for_ports(timeout=3):
+    """Allow a bounded socket-release interval; never signal a port's owner."""
+    deadline = time.monotonic() + timeout
+    while True:
+        occupied = None
+        for port in (config.PROXY_PORT, config.CONTROL_PORT):
+            with socket.socket() as probe:
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                try:
+                    probe.bind((config.PROXY_HOST, port))
+                except OSError:
+                    occupied = port
+                    break
+        if occupied is None:
+            return
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f"Port {occupied} is occupied; no process was stopped")
+        time.sleep(0.05)
+
+
 def start():
     state = read_state()
     if identity(state):
@@ -81,13 +101,7 @@ def start():
         raise RuntimeError("Install project requirements in .venv first")
     if not (RUNTIME / "mitmproxy/mitmproxy-ca.pem").is_file():
         raise RuntimeError("Generate the project CA first; see README")
-    for port in (config.PROXY_PORT, config.CONTROL_PORT):
-        with socket.socket() as probe:
-            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            try:
-                probe.bind((config.PROXY_HOST, port))
-            except OSError:
-                raise RuntimeError(f"Port {port} is occupied; no process was stopped") from None
+    wait_for_ports()
     Policy()  # Actionable config validation before the detached child starts.
     instance_id = secrets.token_hex(16)
     env = os.environ.copy()
@@ -153,6 +167,14 @@ def stop():
     # Recheck exact process identity immediately before forceful termination.
     if identity(state):
         os.kill(state["pid"], signal.SIGKILL)
+    # SIGKILL delivery is asynchronous too: do not start a replacement until
+    # this verified process has actually disappeared.
+    for _ in range(100):
+        if not identity(state):
+            break
+        time.sleep(0.05)
+    else:
+        raise RuntimeError("Old proxy has not exited; restart aborted")
     STATE.unlink(missing_ok=True)
     print("Stopped unresponsive project process. Mac proxy settings are unchanged.")
     return 0

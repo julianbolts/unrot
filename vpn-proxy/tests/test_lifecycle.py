@@ -69,3 +69,39 @@ def test_state_write_failure_reaps_owned_child(monkeypatch,tmp_path):
         cli.start()
     assert calls==['terminate','wait']
     assert not cli.STATE.exists()
+
+
+def test_port_release_is_retried_but_unrelated_listener_is_not_killed(monkeypatch):
+    calls = []
+    class Probe:
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def setsockopt(self, *args): pass
+        def bind(self, address):
+            calls.append(address)
+            if len(calls) == 1: raise OSError('still releasing')
+    monkeypatch.setattr(cli.socket, 'socket', Probe)
+    monkeypatch.setattr(cli.time, 'sleep', lambda seconds: None)
+    monkeypatch.setattr(cli.os, 'kill', lambda *args: pytest.fail('Signaled port owner'))
+    cli.wait_for_ports()
+    assert len(calls) == 3
+
+
+def test_force_stop_waits_for_exit_before_removing_record(monkeypatch, tmp_path):
+    state = {'pid': 12345, 'started': 'old', 'instance_id': 'token'}
+    monkeypatch.setattr(cli, 'STATE', tmp_path / 'process.json')
+    cli.STATE.write_text(json.dumps(state))
+    killed = []
+    checks = []
+    def identity(record):
+        if cli.signal.SIGKILL not in killed: return True
+        checks.append(True)
+        assert cli.STATE.exists()
+        return len(checks) < 3
+    monkeypatch.setattr(cli, 'identity', identity)
+    monkeypatch.setattr(cli.os, 'kill', lambda pid, sig: killed.append(sig))
+    monkeypatch.setattr(cli.time, 'sleep', lambda seconds: None)
+    cli.stop()
+    assert killed == [cli.signal.SIGTERM, cli.signal.SIGKILL]
+    assert len(checks) == 3
+    assert not cli.STATE.exists()

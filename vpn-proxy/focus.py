@@ -24,7 +24,7 @@ class Focus:
             ctx.options.update(allow_hosts=patterns)
 
     async def running(self):
-        self.runner = web.AppRunner(create_app(self.policy, os.environ.get("UNROT_INSTANCE_ID", "")), access_log=None)
+        self.runner = web.AppRunner(create_app(self.policy, os.environ.get("UNROT_INSTANCE_ID", "")), access_log=None, shutdown_timeout=1)
         try:
             await self.runner.setup()
             await web.TCPSite(self.runner, config.PROXY_HOST, config.CONTROL_PORT).start()

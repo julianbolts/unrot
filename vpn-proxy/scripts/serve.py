@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import os
+import signal
 from pathlib import Path
 import sys
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,8 +25,21 @@ async def main():
     master = DumpMaster(opts, with_termlog=False, with_dumper=False)
     master.options.update(connection_strategy="lazy", ssl_insecure=False, onboarding=False,
                           stream_large_bodies="1")
-    master.addons.add(Focus())
-    await master.run()
+    focus = Focus()
+    master.addons.add(focus)
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(sig, master.shutdown)
+    try:
+        await master.run()
+    finally:
+        # Close listeners before the event loop exits. Existing client tasks are
+        # cancelled by asyncio.run; do not wait indefinitely for browser tunnels.
+        await master.addons.get("proxyserver").servers.update([])
+        if focus.runner:
+            await focus.runner.cleanup()
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            loop.remove_signal_handler(sig)
 
 
 if __name__ == "__main__":
