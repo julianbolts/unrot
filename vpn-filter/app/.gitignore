@@ -1,5 +1,0 @@
-.runtime/
-bin/
-backups/
-*.db*
-__pycache__/
