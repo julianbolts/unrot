@@ -9,3 +9,11 @@ Use native mitmproxy with a long-lived Python addon. Keep the small service list
 Use localhost ports 10001 for the proxy and 10002 for the local controls if needed; use the same values throughout documentation/configuration. Leave macOS DNS and Chrome Secure DNS settings unchanged. Proxy settings and certificate trust need explicit installation steps with exact restore/removal instructions; do not modify them as a side effect of normal tests.
 
 No automatic commits. Keep certificate private keys/tokens/runtime files gitignored. Do not print them in chat or logs. Set your working directory to this project before running commands.
+
+Initial blocking scope: exactly the bare `youtube.com` homepage (empty path or `/`). Do not block www, other paths, video playback, APIs, or related domains. Parse URLs with a URL object; match hostname and root path, ignoring query strings. Use an extensible inline domain/path list and derive selective TLS interception from it. HTTPS interception is required to inspect paths.
+
+Approved timing: per-day editable schedule, initially Mon–Fri 08:00–17:00, Mac local timezone with America/New_York fallback. Reset three exceptions at each scheduled block. Access lasts 15 minutes, then 25 minutes must elapse before another grant; both durations configurable. Recharge does not refill the three-pass quota.
+
+Certificate generation is authorized; installing trust is user-performed. Do not run security add-trusted-cert or change Keychain trust on the user’s behalf. The README must document CA generation, manual trust, fingerprint verification, and removal. Reuse `.runtime/mitmproxy/` as mitmproxy confdir.
+
+Startup decision: Option B, per-user launchd (`com.unrot.vpn-proxy`), login startup and restart after exit. No daily cron/restart. Implement independent disable/restore plus status/restart/uninstall; preserve prior settings and explicit off state. See `RUNBOOK.md`. Routing remains as specified; do not silently add PAC/direct fallback. Certificate trust is a manual installation step.
