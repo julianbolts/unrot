@@ -1,6 +1,6 @@
 # Decisions to settle
 
-Approved Option B startup, URL matching, extensible rule hosts, certificate setup, schedule and access/recharge behavior are in [spec.md](spec.md).
+Approved manual development startup, URL matching, extensible rule hosts, certificate setup, schedule and access/recharge behavior are in [spec.md](spec.md).
 
 1. **Future multi-domain exceptions:** not a blocker for the single YouTube rule. Before activating additional domains, decide whether a grant unlocks only the requested rule or every rule, and whether quota/recharge is shared. Until then, retain the initial homepage-only grant behavior; an extensible rules list is required now, a generalized exception system is not.
 

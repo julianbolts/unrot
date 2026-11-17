@@ -1,105 +1,102 @@
 # Browsing recovery runbook
 
-Keep this file available locally: `vpn-proxy/RUNBOOK.md`. Internet access and a functioning proxy are not required to read it.
+Keep a local copy of this runbook so you can open it offline.
 
-**Status:** Option B (automatic per-user launchd startup) is selected. The addon, launch agent and friendly management commands have not been implemented/installed yet. Recovery commands below use built-in macOS tools; launchctl examples apply once the specified agent is installed. Do not assume a missing agent means there is a separate problem.
+Development uses **manual start/stop only**. No launch agent is installed or used. Process commands do not change Mac network settings; stopping the process does not switch the browser back to direct access.
 
 ## Get browsing working again
 
-1. Stop automatic restarts for this agent, if installed:
+1. Open **System Settings → Network → your active connection → Details → Proxies**. Check the connection you actually use: Wi-Fi and Ethernet have separate settings.
+2. Restore the settings you recorded before enabling this project. If you previously had no proxies, turn off **Web Proxy (HTTP)** and **Secure Web Proxy (HTTPS)** pointing to `127.0.0.1:10001`, then save/apply. Leave unrelated work/VPN proxy settings intact.
+3. Retry an unrelated website. Fully quit/reopen Chrome if stale connections or errors persist.
+4. If needed, open `vpn-proxy/` in your checkout and stop the project process:
 
    ```bash
-   launchctl disable "gui/$(id -u)/com.unrot.vpn-proxy"
-   launchctl bootout "gui/$(id -u)/com.unrot.vpn-proxy"
+   .venv/bin/python scripts/proxy.py stop
    ```
 
-   These target only this user's VPN Proxy agent. A missing-service error from `bootout` is expected if it is already unloaded/not installed. Disabling it prevents the agent from coming back and reapplying proxy settings. Killing mitmdump alone is insufficient: launchd may restart it.
+Restore routing **before** stopping a working proxy. If it already crashed, restore routing first anyway. No Internet or running proxy is needed to change these settings. Certificate trust can remain during a temporary bypass. Do not change DNS, Chrome Secure DNS or the router.
 
-2. Open **System Settings → Network → your active connection → Details → Proxies**. The active service might be Wi-Fi or Ethernet; check the connection you are actually using.
-3. Restore the proxy values recorded before installation. For a home connection that previously had no proxies, turn off **Web Proxy (HTTP)** and **Secure Web Proxy (HTTPS)** if they point to `127.0.0.1:10001`, then save/apply. Do not change a work/VPN proxy you did not configure for this project. The current design does not install a PAC URL or SOCKS proxy.
-4. Retry an unrelated website, then YouTube. Fully quit/reopen Chrome if old connections or errors persist.
+### Terminal alternative
 
-Certificate trust can remain installed during a temporary bypass. A trusted CA by itself does not route traffic. Do not change DNS, Chrome Secure DNS or your router to recover from this proxy outage.
-
-### Terminal alternative for network settings
-
-Find the network service and inspect before changing it:
+Find the active network service and inspect its settings:
 
 ```bash
 networksetup -listallnetworkservices
-VPN_PROXY_SERVICE="Wi-Fi"  # Replace with the active service name above.
+VPN_PROXY_SERVICE="Wi-Fi"  # Replace with the active service name.
 networksetup -getwebproxy "$VPN_PROXY_SERVICE"
 networksetup -getsecurewebproxy "$VPN_PROXY_SERVICE"
 ```
 
-Only if these are this project's localhost:10001 proxies and the service had no proxy before installation:
+Only when these are this project's localhost:10001 proxies **and the service originally had no proxy**, disable the two switches:
 
 ```bash
 sudo networksetup -setwebproxystate "$VPN_PROXY_SERVICE" off
 sudo networksetup -setsecurewebproxystate "$VPN_PROXY_SERVICE" off
 ```
 
-These commands disable the HTTP/HTTPS proxy switches; they do not restore a previous custom proxy. If you had one, restore its saved configuration instead. The future project's `disable`/`restore` command must handle that exact restoration automatically, including when mitmproxy is dead.
+These commands do not restore a previous custom proxy. Restore its recorded server/port/authentication settings instead. The current manual-development tools do not snapshot or change network settings for you.
 
-If direct browsing still fails after restoration, verify the correct active network service was changed. Test another browser or a different network. The issue may be your connection, VPN or destination; avoid deleting certificates or changing DNS as a first response.
+If browsing still fails, confirm the correct network service, then test a different browser or network. The connection, VPN or destination may be responsible.
 
-## What different failures look like
+## Start, inspect, restart
 
-| Symptom | Likely cause / next action |
-|---|---|
-| Many sites show proxy connection errors | Proxy settings are enabled but the listener is down. Use recovery above or inspect launchd/listener status below. |
-| Browser waits indefinitely | Process may be hung or network/upstream unavailable. Launchd restarts exited processes, not necessarily hung ones. Restore browsing first; inspect before restarting. |
-| Custom focus block page on youtube.com root | Expected during Mon–Fri 08:00–17:00 local time without active access. Use a pass if eligible. |
-| Pass unavailable with a countdown | Access has ended and recharge is running. A 09:00 grant gives access until 09:15, with another grant available at 09:40 if quota remains. |
-| No passes left | Three have been consumed in the current scheduled block. Recharge does not add another pass. |
-| Homepage allows unexpectedly | Check schedule/timezone, active grant and proxy settings. www and non-root paths are intentionally allowed. Restart/reload also resets the quota. Browser caches or client-side navigation may avoid a fresh matching network request. |
-| Certificate error on a configured host | Verify the current CA fingerprint, user SSL trust, and mitmproxy confdir; see README. Do not click through or disable upstream TLS verification as a fix. |
-| Certificate error on an unrelated HTTPS host | That host should be tunneled unchanged. Disable/restore, then inspect selective-interception configuration and any other proxy/VPN. |
-| Works on Wi-Fi, fails on Ethernet | Settings are per network service. Inspect the active service and its saved snapshot. Never blindly copy settings across services. |
-| Breaks after reboot/login/wake | Check agent state and listener. Before login the per-user agent is unavailable. On wake it should reevaluate schedules/grants; do not reset DNS. |
-
-## Inspect without changing anything
+Run these commands from `vpn-proxy/` in your checkout:
 
 ```bash
-launchctl print "gui/$(id -u)/com.unrot.vpn-proxy"
-launchctl print-disabled "gui/$(id -u)"
+.venv/bin/python scripts/proxy.py start
+.venv/bin/python scripts/proxy.py status
+```
+
+Wait for successful readiness before manually enabling the Mac's HTTP and HTTPS proxies. Open `http://127.0.0.1:10002/` for the local focus page. Proxy listener: `127.0.0.1:10001`.
+
+For an intentional restart:
+
+```bash
+.venv/bin/python scripts/proxy.py restart
+```
+
+Restart briefly interrupts routed connections and clears all in-memory passes, access and recharge. Browser todos persist. The process runs detached after manual start; closing the terminal is fine. It does not automatically restart after a crash or reboot. Start it manually again before re-enabling routing.
+
+Read-only diagnostics:
+
+```bash
 lsof -nP -iTCP:10001 -sTCP:LISTEN
+lsof -nP -iTCP:10002 -sTCP:LISTEN
 networksetup -getwebproxy "Wi-Fi"
 networksetup -getsecurewebproxy "Wi-Fi"
 scutil --proxy
 ```
 
-Replace Wi-Fi when another network service is active. Listener presence proves only that a process bound the port, not that the addon is healthy. The future `status` command must check actual proxy/controls readiness and effective settings.
+A listening socket alone does not establish addon health; use the status command too. If a port belongs to another service, do not kill it blindly. Restore browsing, stop only this project's process, and resolve the conflict before restarting. Do not improvise a bare mitmdump launch that omits the addon, selective interception or project CA.
 
-Once implemented, agent logs belong in `.runtime/logs/` with bounded rotation and no traffic bodies, credentials, cookies or full browsing URLs. Look for startup exceptions, occupied port, missing environment/files, malformed config and permission errors. Do not share the CA private key or raw traffic dumps when reporting a problem.
+## Symptoms and next actions
 
-## Restart or re-enable
+| Symptom | What to check |
+|---|---|
+| Many websites show proxy connection errors | Listener stopped or crashed while Mac routing remains enabled. Restore routing above, then inspect/start manually. |
+| Browser waits indefinitely | Proxy or upstream network may be stuck. Restore routing first; inspect status before restarting. There is no automatic hang recovery. |
+| Focus page appears on bare youtube.com | Expected Mon–Fri 08:00–17:00 local time without active access. Request a pass if eligible. |
+| Pass has a recharge countdown | A 09:00 grant allows access until 09:15; next grant is available at 09:40 if quota remains. |
+| No passes left | Three used in this scheduled block. Recharge does not refill them. The next block starts with three. |
+| Homepage opens unexpectedly | Check schedule, active pass, routing, hostname and path. www/nonroot paths are deliberately allowed. Cache or SPA navigation can avoid a new request. |
+| Certificate error on youtube.com | Compute the local CA fingerprint as described in the README, then verify it in Keychain Access and check user SSL trust and the project confdir. Never bypass certificate errors or disable upstream verification as a fix. |
+| Certificate error on an unrelated HTTPS host | It should tunnel without decryption. Restore routing, then inspect interception config and other VPN/proxy software. |
+| Works on Wi-Fi but not Ethernet | Settings are per network service. Inspect the active connection and its recorded original settings. |
+| Stops working after reboot | Start manually before enabling proxy settings. No launchctl job is used during development. |
+| Schedule/pass seems stale after wake | Refresh the portal; the next request reevaluates time. If the process died, restore routing then start manually. |
+| Todos missing | Use exactly `http://127.0.0.1:10002/` in the same browser/profile. localhost and 127.0.0.1 are different storage origins. Clearing site data/private browsing can discard tasks. |
+| Old completed task disappeared | Expected: only the 15 most recently completed tasks are retained. Unfinished tasks do not expire. |
+| Cannot save tasks | Check the on-page storage message and browser storage permissions. Avoid clearing site data if you need saved tasks. |
 
-For a loaded, enabled job, a deliberate process restart is:
+## Failure scope
 
-```bash
-launchctl kickstart -k "gui/$(id -u)/com.unrot.vpn-proxy"
-```
+All web traffic using the configured proxy depends on it, even though only configured rule hosts are decrypted. A dead proxy can break unrelated websites and every YouTube path; it cannot serve a custom error page while stopped. Apps ignoring Mac proxy settings may continue normally.
 
-Restart/reload clears in-memory passes, active access and recharge. It briefly interrupts proxied connections. It is not a normal way to allocate an extra pass; it is an accepted technical limitation.
+Hostname-selective PAC and automatic direct fallback are not implemented. No VPN/TUN enforcement or per-tab exceptions are promised. Secure DNS stays enabled, but proxied destination lookups are performed by the proxy.
 
-After disabling/unloading, re-enable the installed job with:
+## Remove the setup
 
-```bash
-launchctl enable "gui/$(id -u)/com.unrot.vpn-proxy"
-launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.unrot.vpn-proxy.plist"
-```
+Restore the recorded Mac proxy settings, then run `scripts/proxy.py stop` through the project Python environment. Follow [README.md](README.md#remove-trust-and-the-certificate) to remove this CA's trust if desired. Only then remove the project's private CA/runtime files. No launch agent needs removal for this development build. Keep unrelated certificates and network settings intact.
 
-Only run this after the agent file exists and the original failure is fixed. If the job is already loaded, use status/restart instead of bootstrap. The implemented startup path must verify addon/controls readiness before applying the recorded network service's settings. Do not simply re-enable Mac proxies against a dead listener. A missing plist or command is expected before implementation; do not improvise an unfiltered mitmdump launch.
-
-## Failure scope and fallback
-
-The selected startup mode does not change traffic routing. The current design sends HTTP/HTTPS browsing through mitmproxy, while only listed hosts are decrypted. Consequently a dead proxy can break unrelated proxied sites as well as every path on youtube.com; a custom block page cannot be served by a dead process. Apps bypassing system proxies can continue normally.
-
-Hostname-selective PAC routing and direct fallback have been discussed but are **not selected or implemented**. Do not assume a failed proxy is bypassed automatically. Changing to PAC requires a separate routing decision and a recovery section for Automatic Proxy Configuration.
-
-## Permanent removal
-
-Disable/unload the job and restore original network-service settings first. Remove only `~/Library/LaunchAgents/com.unrot.vpn-proxy.plist` once the job is unloaded. Follow the README's exact certificate-removal steps if you no longer want local interception. Remove private CA/runtime files only after removing that CA's trust. Keep unrelated launch agents, certificates and network settings intact.
-
-Built-in command syntax was checked against this Mac's `launchctl help` and `networksetup -help`. The agent lifecycle and live recovery flow still require testing once implemented. [Apple launchd reference](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html)
+Traffic bodies, cookies and full browsing URLs must not be saved as diagnostics. Never share `mitmproxy-ca.pem` or private runtime tokens when reporting a problem.

@@ -1,12 +1,29 @@
 # VPN Proxy
 
-Native mitmproxy plus a long-lived Python addon, targeting Chrome on macOS. No container, database, separate DNS resolver or policy service. Proxy port 10001; optional local controls port 10002. The application is still being specified; the certificate generator below is implemented.
+Native mitmproxy plus a long-lived Python addon, targeting Chrome on macOS. No container, database, separate DNS resolver or policy service. Proxy port 10001; local landing page port 10002. Development uses manual start/stop only; no launchctl job is installed or run.
 
 Parse URLs into components. Initially block the exact hostname `youtube.com` with path empty or `/`, regardless of query string. Other paths and www remain allowed. Keep rules in a small extensible list so later domains use the same handler and selective-interception configuration.
 
-Initial schedule: Mon–Fri 08:00–17:00 in the Mac's local timezone, falling back to America/New_York. Three exceptions per scheduled block; each grants 15 minutes, followed by 25 minutes before another can be requested. Schedule/durations are editable config variables. Exception state is in memory and resets on process restart or addon reload.
+Initial schedule: Mon–Fri 08:00–17:00 in the Mac's local timezone, falling back to America/New_York. Three exceptions per scheduled block; each grants 15 minutes, followed by 25 minutes before another can be requested. Schedule/durations are editable config variables. Exception state is in memory and resets on process restart.
 
 Requirements: [system-design/spec.md](system-design/spec.md). **Browsing problems: [RUNBOOK.md](RUNBOOK.md).** Remaining choices: [system-design/decisions.md](system-design/decisions.md).
+
+## Install and verify
+
+Use [uv](https://docs.astral.sh/uv/getting-started/installation/) with a project-local environment. The tested runtime is Python 3.13.7; dependencies are pinned in `requirements.lock`. Run the commands below from `vpn-proxy/` in your checkout. The TLS tests use the existing project CA. On a fresh checkout, generate it using the next section before running pytest; tests do not require installing trust.
+
+```bash
+uv venv --python 3.13.7 .venv
+uv pip sync --python .venv/bin/python requirements.lock
+.venv/bin/python -m pytest
+node --test web/tests/todos.test.mjs
+```
+
+The optional `web/tests/browser.cjs` suite requires Playwright and Chrome. Run `node web/tests/browser.cjs` with Playwright available on Node’s module path. It uses a disposable browser profile and a loopback fixture, checks task persistence/eviction and page controls, and writes ignored screenshots under `.runtime/screenshots/`. It does not enable system proxy settings.
+
+Python is downloaded by uv if needed. Node is only needed for frontend tests; serving the page requires no Node process or frontend build. The runtime uses mitmproxy, aiohttp for loopback controls, and tzlocal for named local timezones. All run in one Python process.
+
+Edit `config.py` for schedule, rules and access/recharge durations, then restart manually. The default only blocks the bare `youtube.com` homepage: `www.youtube.com`, `/watch`, `/shorts`, `/results` and media/API hosts remain allowed. Cached pages and client-side navigation may avoid new requests; this is not device-wide VPN enforcement.
 
 ## Generate the local certificate authority
 
@@ -26,7 +43,7 @@ Generated files under `.runtime/mitmproxy/`:
 | `mitmproxy-ca-cert.cer` | Same public certificate, convenient for Keychain import |
 | `mitmproxy-ca.pem` | Private signing key plus certificate; never import/share this bundle |
 
-Runtime directories have mode 0700 and files 0600; all are gitignored. Configure the eventual proxy with `--set confdir=<project-directory>/.runtime/mitmproxy`. Otherwise mitmproxy can generate a different CA in its default directory. This follows mitmproxy's documented [custom CA format](https://docs.mitmproxy.org/stable/concepts/certificates/#using-a-custom-certificate-authority).
+Runtime directories have mode 0700 and files 0600; all are gitignored. The startup script configures the proxy with `--set confdir=<project-directory>/.runtime/mitmproxy`. Otherwise mitmproxy can generate a different CA in its default directory. This follows mitmproxy's documented [custom CA format](https://docs.mitmproxy.org/stable/concepts/certificates/#using-a-custom-certificate-authority).
 
 Inspect the public certificate before trusting it:
 
@@ -60,7 +77,7 @@ macOS may require authentication. Do not use `sudo` or `-d` for this user-level 
 
 ## Remove trust and the certificate
 
-Restore the previous Mac proxy settings and stop the proxy first, so the browser is not still sent through an interception CA it no longer trusts. Startup/restore tooling is not implemented yet.
+Restore the previous Mac proxy settings and stop the proxy first, so the browser is not still sent through an interception CA it no longer trusts. The manual process commands do not change or restore Mac network settings; use the runbook.
 
 In **Keychain Access → login → Certificates**, find the CA, verify its fingerprint, and delete only **Unrot VPN Proxy Local CA**. Authenticate if requested. Do not delete the keychain or unrelated certificates.
 
@@ -75,10 +92,32 @@ security delete-certificate -Z "$VPN_PROXY_CA_SHA256" -t "$HOME/Library/Keychain
 
 These commands remove this certificate's user trust and login-keychain entry. If you previously imported it into another keychain, remove that matching copy there as well. Keep the public certificate until removal is complete so you can identify the exact certificate. Restart Chrome afterward. For permanent removal, then delete this project's private `.runtime/mitmproxy/` directory; do not delete another application's mitmproxy CA directory.
 
-## Automatic startup — Option B selected
+## Manual development startup
 
-Use a per-user launchd agent named `com.unrot.vpn-proxy`, installed in `~/Library/LaunchAgents/com.unrot.vpn-proxy.plist`. Start at login and restart after process exit. The proxy remains running outside focus hours; schedule rules decide when to block. No cron job or daily restart is required.
+Automatic login startup is deferred. Do not install or load a launchctl job during development.
 
-Implementation must provide explicit install/enable, disable/restore, restart, status and uninstall operations. Disable must first prevent automatic reactivation/unload the job, then restore the original per-network-service proxy settings even if the process or Internet is down. Restart resets in-memory exception state. Readiness must be verified before setting Mac proxies. Existing custom proxy settings must be snapshotted and preserved.
+After installing the project dependencies, manage the process from the project folder:
 
-The launch agent and commands are not implemented/installed yet. See [RUNBOOK.md](RUNBOOK.md) for built-in macOS recovery steps, expected failure symptoms and future command behavior. Do not install a launch agent or change settings as a side effect of development tests.
+```bash
+.venv/bin/python scripts/proxy.py start
+.venv/bin/python scripts/proxy.py status
+.venv/bin/python scripts/proxy.py stop
+```
+
+Start runs the proxy in the background and checks readiness. Closing the terminal does not stop it. A crash or reboot does; start it manually again. `restart` deliberately clears in-memory exceptions and briefly interrupts proxied traffic. Browser todos persist separately.
+
+These commands do not modify Mac proxies, DNS or certificate trust. Before routing your browser, record the current settings for the active network service, including server, port, authentication, exclusions and enabled switches. Use **System Settings → Network → active connection → Details → Proxies**. After successful startup, set both **Web Proxy (HTTP)** and **Secure Web Proxy (HTTPS)** to server `127.0.0.1`, port `10001`. Keep DNS and Chrome Secure DNS unchanged. Fully quit/reopen Chrome to avoid existing direct connections.
+
+Restore the original settings before stopping the process. For an originally unproxied home network, disable those two switches. If the proxy crashes, the same restoration works offline. See [RUNBOOK.md](RUNBOOK.md) for quick recovery. System proxy routing affects all participating web traffic; unrelated sites can also fail while the proxy is down.
+
+## Focus page and tasks
+
+Open **http://127.0.0.1:10002/**. Blocked document requests redirect to this isolated local origin. The dark page pairs the supplied poster with focus status, temporary access controls and a local todo list.
+
+Unfinished tasks stay visible. Completing a task moves it into the muted **Completed** list. Only the 15 most recently completed tasks are retained; the oldest completion is removed when a sixteenth is added. Reopening a task restores it to the unfinished list. There is no time-based expiry for unfinished tasks.
+
+Tasks persist in this browser/profile's localStorage, including across proxy restarts. They are not synced to another browser; clearing site data or ending a private session may remove them. Use the exact same portal address: `localhost` and `127.0.0.1` have separate browser storage.
+
+## Verification limits
+
+Backend tests exercise policy boundaries, CSRF checks and actual loopback CONNECT/TLS with the project CA, including passthrough for unrelated or mismatched hostnames. Browser tests exercise the page against a local API fixture. These checks do not substitute for a manual Chrome browsing pilot with the real network and Secure DNS enabled. Real-upstream streaming/latency has not been benchmarked. Actual laptop suspend/resume and screen-reader use remain manual checks; clock boundary/suspend behavior is covered deterministically in policy tests.

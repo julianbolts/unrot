@@ -16,4 +16,6 @@ Approved timing: per-day editable schedule, initially Mon–Fri 08:00–17:00, M
 
 Certificate generation is authorized; installing trust is user-performed. Do not run security add-trusted-cert or change Keychain trust on the user’s behalf. The README must document CA generation, manual trust, fingerprint verification, and removal. Reuse `.runtime/mitmproxy/` as mitmproxy confdir.
 
-Startup decision: Option B, per-user launchd (`com.unrot.vpn-proxy`), login startup and restart after exit. No daily cron/restart. Implement independent disable/restore plus status/restart/uninstall; preserve prior settings and explicit off state. See `RUNBOOK.md`. Routing remains as specified; do not silently add PAC/direct fallback. Certificate trust is a manual installation step.
+Development startup: manual start/stop only. Do not install or run a launchctl/launchd job during development. Option B automatic startup remains deferred until separately activated by the user. Normal start/stop/test commands must not change macOS proxy, DNS or certificate trust settings. Document manual routing setup and offline recovery in RUNBOOK.md.
+
+The block landing page lives on an isolated loopback origin, not the intercepted website origin. Use the user-provided poster image and a localStorage todo list. Unfinished tasks do not expire. Completed tasks are hidden behind a muted accessible disclosure control; retain only the 15 most recently completed, evicting the oldest completion when another is added. No database or server-side todo persistence.
