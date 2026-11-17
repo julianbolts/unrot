@@ -83,3 +83,38 @@ input::placeholder { color: #abb8ac; }
 .notice { border-color: #d39468; }
 .skip-link { color: #15251b; background: #f2efe2; }
 :focus-visible { outline-color: #f2be8c; }
+
+/* Tasks lead; entry and history stay secondary. */
+.content { display: flex; flex-direction: column; min-height: 100svh; }
+.task-intro { margin: 0 0 16px; font-size: .95rem; color: #abb9ad; line-height: 1.5; }
+#active-tasks { margin-top: 0; }
+#active-tasks .task-label { font-size: clamp(1.35rem, 2vw, 1.75rem); line-height: 1.45; padding-block: 18px; gap: 16px; }
+#active-tasks .task-label input { margin-top: .35em; }
+#task-form { margin-top: 18px; }
+#task-input { font-size: .8rem; padding: 7px 9px; background: transparent; border-color: #415345; }
+#task-form .primary { font-size: .8rem; min-height: 32px; padding: 6px 12px; }
+.input-row { gap: 8px; }
+.task-feedback { min-height: 0; margin: 0; }
+.task-feedback:has(#undo:not([hidden])) { margin-top: 8px; }
+.completed { font-size: .75rem; margin-top: 10px; }
+.completed summary { padding-block: 10px; }
+.completed .task-label { font-size: .85rem; }
+.focus-panel { margin-top: auto; padding-top: 24px; }
+.tasks { padding-bottom: 48px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+@media (max-width: 760px) {
+  .focus-panel { margin-top: auto; }
+  .tasks { padding-bottom: 36px; }
+}
+
+#task-form .primary { background: transparent; color: #d9a376; border-color: #a8805f; }
+#task-form .primary:hover { background: #263027; border-color: #d9a376; }
+
+#grant { font-size: .8rem; min-height: 32px; padding: 6px 12px; }
+
+.task-intro { font-size: clamp(1.35rem, 2vw, 1.75rem); }
+
+/* Equal flexible space above and below the task group. */
+.content > .brand { margin-bottom: 0; flex-shrink: 0; }
+.content > .tasks { margin-block: auto; padding-block: 36px; flex-shrink: 0; }
+.content > .focus-panel { margin-top: 0; flex-shrink: 0; }

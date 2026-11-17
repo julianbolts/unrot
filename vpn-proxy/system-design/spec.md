@@ -2,7 +2,7 @@
 
 ## Outcome
 
-Block only requests to the bare YouTube homepage during focus time on one macOS laptop, targeting Google Chrome first. Show a custom HTML block page and provide a limited number of temporary exceptions. Run entirely locally with free/open-source mitmproxy and a small Python addon. No browser extension. Existing Internet service remains necessary to reach allowed websites.
+Block requests to every path on `youtube.com` and all its subdomains during focus time on one macOS laptop, targeting Google Chrome first. Show a custom HTML block page and provide a limited number of temporary exceptions. Run entirely locally with free/open-source mitmproxy and a small Python addon. No browser extension. Existing Internet service remains necessary to reach allowed websites.
 
 This document defines the implementation requirements. Development uses manual process management only; automatic login startup is deferred. Product choices marked pending are listed in [decisions.md](decisions.md).
 
@@ -44,9 +44,9 @@ The asynchronous local control server shares the same process/state; it is not a
 
 ## State and policy
 
-Keep a small, readable inline list of URL rules. Initial entry: exact hostname `youtube.com`, root path `/`; ignore query strings. Support adding additional domain/path entries to the same list without changing request-handler logic. No external blocklist service or database. Use the approved schedule, quota, access duration and recharge settings below.
+Keep a small, readable inline list of URL rules. Current entry: hostname pattern `*.youtube.com`, path `/*` (all paths, including root); ignore query strings. The leading wildcard includes the apex and any depth of subdomains. Every matched hostname shares the single `youtube-home` rule and its quota/access/recharge state. Support adding additional domain/path entries to the same list without changing request-handler logic. No external blocklist service or database. Use the approved schedule, quota, access duration and recharge settings below.
 
-Parse request URLs using a URL object such as `urllib.parse.urlsplit`; compare the normalized parsed hostname and parsed path, never raw URL strings or substring matches. Empty paths normalize to `/`. Query strings do not participate in the decision. Initial conceptual configuration: `RULES = [{"host": "youtube.com", "path": "/"}]`. Host interception is derived from this configured list; do not hardcode a separate YouTube-only interception mechanism. Adding a new hostname does not require a new CA or trust installation.
+Parse request URLs using a URL object such as `urllib.parse.urlsplit`; compare the normalized parsed hostname and parsed path, never raw URL strings or substring matches. Empty paths normalize to `/`. Query strings do not participate in the decision. Initial conceptual configuration: `RULES = [{"id": "youtube-home", "host": "*.youtube.com", "path": "/*"}]`. Host interception is derived from this configured list; do not hardcode a separate YouTube-only interception mechanism. Adding a new hostname does not require a new CA or trust installation.
 
 ### Schedule and editable configuration
 
@@ -77,7 +77,7 @@ Every new scheduled block begins with three unused exceptions and no recharge ca
 
 ### Access and recharge
 
-A grant consumes one of the block's three exceptions. It permits the homepage for 15 minutes, then blocks the homepage for another 25 minutes before a new grant can be requested. Recharge is a waiting period, not a refill: no fourth exception is available within a block even after waiting.
+A grant consumes one of the block's three exceptions. It permits all paths on every matching YouTube hostname for 15 minutes, then blocks them for another 25 minutes before a new grant can be requested. Recharge is a waiting period, not a refill: no fourth exception is available within a block even after waiting.
 
 ```text
 access_ends_at = min(granted_at + ACCESS_MINUTES, block.ends_at)
@@ -86,7 +86,7 @@ next_eligible_at = access_ends_at + RECHARGE_MINUTES
 Example: grant 09:00 -> access ends 09:15 -> next grant eligible 09:40.
 ```
 
-All tabs share the same active grant and recharge state. Clicking again during active access returns the same grant without charging or extending it. During recharge, deny a new grant and show the remaining wait. At exactly the next-eligible boundary, permit a new grant only if the same block remains active and quota remains. At the block's end, access is unrestricted; discard its recharge when the next block starts. Closing a browser tab does not cancel/restart the countdown. No early-end control is required for the initial implementation.
+All tabs and YouTube hostname variants share the same active grant and recharge state. Clicking again during active access returns the same grant without charging or extending it. During recharge, deny a new grant and show the remaining wait. At exactly the next-eligible boundary, permit a new grant only if the same block remains active and quota remains. At the block's end, access is unrestricted; discard its recharge when the next block starts. Closing a browser tab does not cancel/restart the countdown. No early-end control is required for the initial implementation.
 
 Approved initial URL matching:
 
@@ -95,26 +95,30 @@ Approved initial URL matching:
 | `https://youtube.com` | Yes |
 | `https://youtube.com/` | Yes |
 | `http://youtube.com/` | Yes |
-| `https://youtube.com/watch?v=abc` | No |
-| `https://youtube.com/shorts/abc` | No |
-| `https://youtube.com/results?search_query=example` | No |
-| `https://www.youtube.com/` | No: different hostname |
+| `https://youtube.com/watch?v=abc` | Yes |
+| `https://youtube.com/shorts/abc` | Yes |
+| `https://youtube.com/results?search_query=example` | Yes |
+| `https://www.youtube.com/` | Yes |
+| `https://m.youtube.com/` | Yes |
+| `https://a.b.youtube.com/` | Yes |
+| `https://www.youtube.com/watch?v=abc` | Yes |
+| `https://youtube.com.evil/` | No |
 | `https://youtube.com/?feature=example` | Yes: query ignored |
 
-Normalize the hostname's case and the absent path to `/`. For each configured entry, match parsed hostname exactly and parsed path exactly; ignore all query keys/values. URL fragments do not reach the proxy and do not participate. The initial bare-host entry does not implicitly include `www`, subdomains, playback/API hosts, or other paths. Future additional domain entries use the same matcher.
+Normalize the hostname's case and the absent path to `/`. For each configured entry, match the parsed hostname against the exact host or leading-wildcard pattern, and either the parsed path exactly or all paths when the configured path is `/*`; ignore all query keys/values. Wildcard matching respects DNS label boundaries; `notyoutube.com` and `youtube.com.evil` do not match `*.youtube.com`. URL fragments do not reach the proxy and do not participate. A leading `*.` is the only supported wildcard syntax; it includes the apex and all nested subdomains. Exact-host entries continue to match only that hostname. All paths, including playback/API paths, match `/*`. Other domains remain outside the rule. Only the whole-path wildcard `/*` is supported; partial patterns such as `/watch*` are rejected. The canonical return URL uses `/`, never a literal wildcard. Future additional domain entries use the same matcher.
 
-Path-level matching requires HTTPS interception: CONNECT alone supplies only the hostname/port. Decrypt requests for the configured rule hostnames to inspect paths, but forward every nonmatching request unchanged. Other hosts remain tunneled without decryption. This intentionally allows direct video links and www links. Client-side navigation or cached pages that produce no matching network request are outside this rule; do not add API/media blocking to compensate.
+Path-level matching requires HTTPS interception: CONNECT alone supplies only the hostname/port. Decrypt requests for the configured rule hostnames to inspect paths, but forward every nonmatching request unchanged. Other hosts remain tunneled without decryption. This includes direct video links and API/media requests on every matching hostname. TLS interception includes all matching subdomains to inspect their paths; CONNECT/SNI disagreement still forces an opaque tunnel, even when both names match the wildcard. Client-side navigation or cached pages that produce no matching network request are outside request-based enforcement; do not broaden hostname coverage to unrelated domains to compensate.
 
 One addon instance owns:
 
 - Current quota-bucket identifier and number of exceptions used.
 - Current scheduled occurrence identifier and start/end boundaries.
-- Active homepage-rule grant ID, fixed access expiry, and next-eligible/recharge deadline.
+- Active YouTube-rule grant ID, fixed access expiry, and next-eligible/recharge deadline.
 - A transient control-session/CSRF token and a lock if access spans threads.
 
 Request decisions are a hostname/path/query match and time comparison. No subprocess, database query or call to another service occurs per request. Use early request hooks where possible; do not wait for an entire upload just to reject a matching request. Avoid blocking I/O, sleeps and unbounded synchronous work in hooks. Stream allowed media rather than buffering whole videos. Benchmark proxy overhead and validate streaming in the spike.
 
-Grant creation validates active-block status, remaining quota and recharge eligibility, then atomically increments the counter and records access/recharge deadlines. Double-clicks/concurrent requests for an already-active homepage rule return its existing grant without consuming another or extending time. Reject grant requests when exhausted, recharging or outside focus time. One grant temporarily permits the matching homepage URL across all tabs. Other paths are always allowed, independently of grants.
+Grant creation validates active-block status, remaining quota and recharge eligibility, then atomically increments the counter and records access/recharge deadlines. Double-clicks/concurrent requests for an already-active YouTube rule return its existing grant without consuming another or extending time. Reject grant requests when exhausted, recharging or outside focus time. One grant temporarily permits all matched YouTube hosts and paths across all tabs.
 
 Use timezone-aware wall-clock boundaries for schedules/reset buckets and monotonic elapsed time for fixed access and recharge durations. Bound a grant by the active focus period's end. Sleep counts toward elapsed real time: expire stale grants on wake and on every decision; validate the chosen macOS/Python clock behavior rather than assuming a timer fired while asleep. Recompute relevant schedule/date state before allocation or filtering.
 
@@ -122,10 +126,10 @@ Use timezone-aware wall-clock boundaries for schedules/reset buckets and monoton
 
 1. Chrome connects through the proxy. Unlisted HTTPS hosts tunnel without decryption.
 2. An HTTPS host present in the configured rule list completes TLS against our trusted local CA, then the addon examines the request.
-3. If the URL does not match the homepage rule, forward normally. For matching requests, also forward outside focus time or during a valid grant.
+3. If the URL does not match the YouTube rule, forward normally. For matching requests, also forward outside focus time or during a valid grant.
 4. Otherwise redirect a document navigation to the local HTML portal using an opaque configured rule identifier. Do not copy browsing query strings into the redirect. Media/API/background requests receive an appropriate blocked response, not a redirect to an HTML page.
 5. The user requests a grant on the controls origin. Validate a same-origin POST/CSRF token, check block/quota/recharge, allocate in memory, and offer navigation to the configured canonical homepage. Never accept an arbitrary return URL.
-6. Subsequent requests pass while the grant is valid. At expiry, subsequent requests block again. Video/media requests are outside the rule and continue normally; expiry must not interrupt playback.
+6. Subsequent requests pass while the grant is valid. At expiry, subsequent requests block again. New API/media requests on matching YouTube hosts are also blocked after expiry. Already buffered content and traffic to unrelated domains such as googlevideo.com can continue; an immediate playback cutoff is not guaranteed.
 
 Use `Cache-Control: no-store` on block pages/control responses. Do not let a cached block page survive a grant. Browser/service-worker caches may serve content without contacting the proxy; test and document that limit. Start the pilot with fresh browser connections so already-open direct connections do not masquerade as proxy bypasses.
 
@@ -149,13 +153,13 @@ stateDiagram-v2
     EXHAUSTED --> OUTSIDE_FOCUS: block ends
 ```
 
-The homepage is blocked in READY, RECHARGING and EXHAUSTED; permitted in ACCESS and OUTSIDE_FOCUS. Derive this state from the active occurrence, quota and timestamps rather than trusting that a timer fired. Restart during focus time starts READY with three fresh exceptions and no recharge; this reset behavior is explicitly accepted. The schedule itself remains in source configuration and is not lost on restart.
+All matching YouTube requests are blocked in READY, RECHARGING and EXHAUSTED; permitted in ACCESS and OUTSIDE_FOCUS. Derive this state from the active occurrence, quota and timestamps rather than trusting that a timer fired. Restart during focus time starts READY with three fresh exceptions and no recharge; this reset behavior is explicitly accepted. The schedule itself remains in source configuration and is not lost on restart.
 
 Persist the mitmproxy CA material and narrowly scoped process-management metadata locally. Todos persist separately in browser localStorage on the portal origin; they are not proxy policy state. CA private keys must be private and gitignored. Reusing the same CA avoids trusting a new certificate on every restart. Do not save traffic dumps, account cookies or full browsing logs by default.
 
 ## TLS and coverage
 
-Approved interception scope: the exact hostnames in the configured rule list, initially `youtube.com`, continuously including permitted periods so toggling grants does not depend on tearing down connections. Certificate trust is a manual installation step. Keep installation and removal instructions in the README. The generated CA lives in `.runtime/mitmproxy/`; always launch mitmproxy with that confdir so it does not generate a second CA. The CA is reusable across configured domains. Selective interception is enforced by proxy configuration, not by a hostname restriction on the trusted root. Keep ordinary websites in passthrough mode. Certificate-pinned applications can reject interception; do not disable upstream certificate verification or promise app-wide coverage.
+Approved interception scope: the hostname patterns in the configured rule list, currently `youtube.com` and every subdomain via `*.youtube.com`, continuously including permitted periods so toggling grants does not depend on tearing down connections. Certificate trust is a manual installation step. Keep installation and removal instructions in the README. The generated CA lives in `.runtime/mitmproxy/`; always launch mitmproxy with that confdir so it does not generate a second CA. The CA is reusable across configured domains. Selective interception is enforced by proxy configuration, not by a hostname restriction on the trusted root. Keep ordinary websites in passthrough mode. Certificate-pinned applications can reject interception; do not disable upstream certificate verification or promise app-wide coverage.
 
 Chrome with the configured proxy is the initial acceptance target. CLI tools such as curl can require explicit proxy flags/environment variables. Apps ignoring system proxy settings, raw sockets, bypass exclusions and direct connections remain outside enforcement. No VPN/TUN/local-capture mode in the initial build; consider those only if the user expands coverage.
 
@@ -174,10 +178,10 @@ Render task text as text, validate saved state, handle unavailable/corrupt stora
 ## Implementation steps and checks
 
 1. **Native proxy spike:** pin/install mitmproxy in a project environment; load a stateful addon and prove the same object handles multiple requests. Demonstrate state reset on manual restart, direct custom responses, selective interception, trusted certificates and passthrough of an unlisted host. Use an explicitly configured test client before changing Mac settings.
-2. **Policy:** implement per-day scheduled blocks and access/recharge rules, exact homepage URL matching, quota reset and grants. Test simultaneous requests, bare-host versus www/subdomain boundaries, root versus other paths, query-insensitive parsed URL matching, multiple configured rule hosts, 15-minute access, 25-minute recharge, exact time boundaries, block resets, sleep/wake and restart semantics. Inject clock dependencies for deterministic checks.
+2. **Policy:** implement per-day scheduled blocks and access/recharge rules, exact-host/path and wildcard URL matching, quota reset and grants. Test simultaneous requests, apex/subdomain versus unrelated hostname boundaries, root versus other paths, query-insensitive parsed URL matching, multiple configured rule hosts, 15-minute access, 25-minute recharge, exact time boundaries, block resets, sleep/wake and restart semantics. Inject clock dependencies for deterministic checks.
 3. **Controls:** implement a minimal block page and local controls sharing one state object. Verify CSRF/origin checks, duplicate requests, return URLs, exhaustion, recharge countdown and cache behavior. No per-request RPC.
 4. **Manual Mac integration:** implement start/stop/status/restart with verified ownership and readiness. Document how the user records and restores existing proxy settings even with the process offline. Verify commands do not modify networking or install a launch agent. Stop every process started for development tests.
-5. **Chrome pilot:** verify the bare YouTube homepage blocks with Secure DNS enabled, grants permit that homepage, and fresh matching requests block on expiry. Verify direct video URLs, www, search, Shorts, API/media requests and related Google services remain allowed. Document client-side navigation/cache bypasses. Verify a 09:00 grant refuses a new grant until 09:40 and a fourth grant is refused for that block. Measure browsing latency/memory and verify the proxy does not buffer entire media responses.
+5. **Chrome pilot:** verify root, watch, Shorts and search pages on `youtube.com` and all its subdomains block with Secure DNS enabled, grants permit those pages, and fresh matching requests block on expiry. Verify non-document API requests receive 403 during focus and are allowed during a grant. Related Google services outside the hostname rule remain allowed. Document client-side navigation/cache bypasses. Verify a 09:00 grant refuses a new grant until 09:40 and a fourth grant is refused for that block. Measure browsing latency/memory and verify the proxy does not buffer entire media responses.
 
 Suggested source layout: `focus.py`, `policy.py`, `config.py`, `web/`, `tests/`, pinned Python project metadata and an ignored `.runtime/` directory. Keep the one-process architecture; split modules for readability, not services.
 

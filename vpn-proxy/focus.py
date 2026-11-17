@@ -42,7 +42,7 @@ class Focus:
 
     def next_layer(self, data):
         target = self.connects.get(data.context.client.id)
-        if target and target[0] not in {rule.host for rule in self.policy.rules}:
+        if target and not any(rule.matches_host(target[0]) for rule in self.policy.rules):
             # mitmproxy allow_hosts also considers SNI and Host. Explicitly force
             # unmatched CONNECT destinations into opaque tunnels even if a client
             # supplies a misleading listed SNI/Host.
@@ -79,7 +79,7 @@ class Focus:
             flow.response = http.Response.make(303, b"", headers)
         else:
             headers["Content-Type"] = "text/plain; charset=utf-8"
-            flow.response = http.Response.make(403, b"Homepage unavailable during focus time. Open http://127.0.0.1:10002/ for controls.\n", headers)
+            flow.response = http.Response.make(403, b"YouTube unavailable during focus time. Open http://127.0.0.1:10002/ for controls.\n", headers)
 
     def responseheaders(self, flow: http.HTTPFlow):
         if flow.response:

@@ -110,3 +110,56 @@ def test_native_suspend_aware_clock_advances():
     c=Clock()
     assert c.elapsed() > 0
     assert c.elapsed() >= c.elapsed()-0.1
+
+
+def test_wildcard_matches_apex_and_subdomains_with_safe_boundaries():
+    import re
+    rules = load_rules([{"id": "youtube-home", "host": "*.youtube.com", "path": "/"}])
+    pattern = interception_patterns(rules)[0]
+    for host in ("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "a.b.youtube.com"):
+        assert match_url(f"https://{host}/?x=1", rules) is rules[0]
+        assert rules[0].matches_host(host.upper())
+        assert re.fullmatch(pattern, host + ":443")
+        for path in ("/watch?v=x", "/shorts/1", "/results?q=x", "/youtubei/v1/browse"):
+            assert match_url(f"https://{host}{path}", rules) is None
+    for host in ("notyoutube.com", "youtube.com.evil", "www.youtube.com.evil", "youtube-nocookie.com", "googlevideo.com"):
+        assert match_url(f"https://{host}/", rules) is None
+        assert not re.fullmatch(pattern, host + ":443")
+    assert rules[0].return_url == "https://youtube.com/"
+
+
+@pytest.mark.parametrize("host", ["*", "*youtube.com", "foo.*.youtube.com", "*.*.youtube.com", "*."])
+def test_rejects_unsupported_wildcard_syntax(host):
+    with pytest.raises(ValueError):
+        load_rules([{"id": "bad", "host": host, "path": "/"}])
+
+
+def test_all_host_and_path_variants_share_access_and_recharge():
+    clock = FakeClock()
+    policy = Policy(clock=clock)
+    variants = [match_url(f"https://{host}{path}", policy.rules) for host in
+                ("youtube.com", "www.youtube.com", "m.youtube.com", "a.b.youtube.com")
+                for path in ("/", "/watch?v=x", "/shorts/1", "/results?q=x", "/youtubei/v1/browse")]
+    assert all(rule and policy.blocked(rule) for rule in variants)
+    assert policy.grant("youtube-home")[0]
+    assert all(not policy.blocked(rule) for rule in variants)
+    assert policy.used == 1
+    clock.advance(900)
+    assert all(policy.blocked(rule) for rule in variants)
+    assert policy.snapshot()["state"] == "recharging"
+
+
+def test_all_paths_rule_has_safe_canonical_return_url():
+    rules = load_rules([{"id": "youtube-home", "host": "*.youtube.com", "path": "/*"}])
+    assert rules[0].return_url == "https://youtube.com/"
+    for path in ("", "/", "/watch?v=x", "/shorts/1", "/a/b/c", "/%2Ffoo", "/youtubei/v1/browse"):
+        assert match_url(f"https://www.youtube.com{path}", rules) is rules[0]
+    assert match_url("https://youtube.com.evil/watch", rules) is None
+    assert match_url("https://example.com/?url=youtube.com/watch", rules) is None
+    assert match_url("ftp://youtube.com/watch", rules) is None
+
+
+@pytest.mark.parametrize("path", ["*", "/watch*", "/foo/*", "/**", "/*?q=1"])
+def test_rejects_unsupported_path_patterns(path):
+    with pytest.raises(ValueError):
+        load_rules([{"id": "bad", "host": "youtube.com", "path": path}])

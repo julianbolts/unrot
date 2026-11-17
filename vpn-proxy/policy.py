@@ -67,8 +67,26 @@ class Rule:
     path: str
 
     @property
+    def base_host(self):
+        return self.host.removeprefix("*.")
+
+    @property
+    def host_pattern(self):
+        # A leading wildcard includes the apex and any depth of subdomains.
+        prefix = r"(?:[a-z0-9-]+\.)*" if self.host.startswith("*.") else ""
+        return prefix + re.escape(self.base_host)
+
+    def matches_host(self, host):
+        return bool(host and re.fullmatch(self.host_pattern, host.lower()))
+
+    def matches_path(self, path):
+        return self.path == "/*" or self.path == path
+
+    @property
     def return_url(self):
-        return f"https://{self.host}{self.path}"
+        # Never redirect to a literal wildcard or a user-supplied destination.
+        path = "/" if self.path == "/*" else self.path
+        return f"https://{self.base_host}{path}"
 
 
 @dataclass(frozen=True)
@@ -84,10 +102,11 @@ def load_rules(entries):
         rule = Rule(item["id"], item["host"].lower(), item["path"])
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", rule.id):
             raise ValueError("Invalid rule id")
-        if not re.fullmatch(r"[a-z0-9]+(?:[.-][a-z0-9]+)*", rule.host):
-            raise ValueError("Rules require an exact ASCII hostname")
-        if not rule.path.startswith("/") or any(c in rule.path for c in "?#\r\n\\"):
-            raise ValueError("Rules require an absolute path without query/fragment")
+        if not re.fullmatch(r"[a-z0-9]+(?:[.-][a-z0-9]+)*", rule.base_host):
+            raise ValueError("Rules require an ASCII hostname with an optional leading *.")
+        if (not rule.path.startswith("/") or any(c in rule.path for c in "?#\r\n\\")
+                or ("*" in rule.path and rule.path != "/*")):
+            raise ValueError("Rules require an exact absolute path or /*, without query/fragment")
         if any(r.id == rule.id or (r.host, r.path) == (rule.host, rule.path) for r in result):
             raise ValueError("Duplicate rule")
         result.append(rule)
@@ -97,7 +116,7 @@ def load_rules(entries):
 
 
 def interception_patterns(rules):
-    return [rf"^{re.escape(host)}:[0-9]+$" for host in sorted({r.host for r in rules})]
+    return [rf"^{pattern}:[0-9]+$" for pattern in sorted({r.host_pattern for r in rules})]
 
 
 def match_url(url, rules):
@@ -106,7 +125,7 @@ def match_url(url, rules):
         if parsed.scheme.lower() not in {"http", "https"}:
             return None
         host, path = parsed.hostname, parsed.path or "/"
-        return next((r for r in rules if r.host == host and r.path == path), None)
+        return next((r for r in rules if r.matches_host(host) and r.matches_path(path)), None)
     except ValueError:
         return None
 

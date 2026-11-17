@@ -25,9 +25,9 @@ def test_redirect_is_local_and_contains_no_private_query():
     assert bg.response.status_code==403 and 'Location' not in bg.response.headers
 
 
-def test_nonroot_www_and_media_stream_unchanged():
+def test_unrelated_hosts_stream_unchanged():
     addon=Focus(Policy(clock=FakeClock()))
-    for url in ('https://www.youtube.com/','https://youtube.com/watch?v=x','https://other.example/'):
+    for url in ('https://other.example/','https://googlevideo.com/video','https://youtube.com.evil/watch'):
         f=flow(url);addon.requestheaders(f)
         assert f.response is None and f.request.stream
         f.response=http.Response.make(200,b'video')
@@ -45,5 +45,22 @@ def test_host_mismatch_cannot_bypass_url_policy():
 def test_shared_state_grant_allows_homepage():
     addon=Focus(Policy(clock=FakeClock()))
     addon.policy.grant('youtube-home')
-    f=flow('https://youtube.com/');addon.requestheaders(f)
-    assert f.response is None
+    for host in ('youtube.com', 'www.youtube.com', 'm.youtube.com', 'a.b.youtube.com'):
+        for path in ('/', '/watch?v=x', '/shorts/1', '/youtubei/v1/browse'):
+            f=flow(f'https://{host}{path}');addon.requestheaders(f)
+            assert f.response is None
+    assert addon.policy.used == 1
+
+
+def test_all_youtube_paths_block_documents_and_background_requests():
+    addon = Focus(Policy(clock=FakeClock()))
+    for host in ('youtube.com', 'www.youtube.com', 'm.youtube.com'):
+        for path in ('/', '/watch?v=x', '/shorts/1', '/results?q=x', '/youtubei/v1/browse'):
+            document = flow(f'https://{host}{path}')
+            addon.requestheaders(document)
+            assert document.response.status_code == 303
+            background = flow(f'https://{host}{path}', False)
+            background.request.method = 'POST'
+            addon.requestheaders(background)
+            assert background.response.status_code == 403
+            assert 'Location' not in background.response.headers

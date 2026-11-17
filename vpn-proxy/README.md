@@ -2,7 +2,7 @@
 
 Native mitmproxy plus a long-lived Python addon, targeting Chrome on macOS. No container, database, separate DNS resolver or policy service. Proxy port 10001; local landing page port 10002. Development uses manual start/stop only; no launchctl job is installed or run.
 
-Parse URLs into components. Initially block the exact hostname `youtube.com` with path empty or `/`, regardless of query string. Other paths and www remain allowed. Keep rules in a small extensible list so later domains use the same handler and selective-interception configuration.
+Parse URLs into components. Block `youtube.com` and all its subdomains at every path (`/*`), regardless of query string. The `*.youtube.com` rule includes the apex, `www`, `m`, `music` and nested subdomains, sharing one exception allowance and recharge. Watch pages, Shorts, search and API/media paths on these hosts are included. Keep rules in a small extensible list so later domains use the same handler and selective-interception configuration.
 
 Initial schedule: Mon–Fri 08:00–17:00 in the Mac's local timezone, falling back to America/New_York. Three exceptions per scheduled block; each grants 15 minutes, followed by 25 minutes before another can be requested. Schedule/durations are editable config variables. Exception state is in memory and resets on process restart.
 
@@ -23,7 +23,7 @@ The optional `web/tests/browser.cjs` suite requires Playwright and Chrome. Run `
 
 Python is downloaded by uv if needed. Node is only needed for frontend tests; serving the page requires no Node process or frontend build. The runtime uses mitmproxy, aiohttp for loopback controls, and tzlocal for named local timezones. All run in one Python process.
 
-Edit `config.py` for schedule, rules and access/recharge durations, then restart manually. The default only blocks the bare `youtube.com` homepage: `www.youtube.com`, `/watch`, `/shorts`, `/results` and media/API hosts remain allowed. Cached pages and client-side navigation may avoid new requests; this is not device-wide VPN enforcement.
+Edit `config.py` for schedule, rules and access/recharge durations, then restart manually. The rule blocks every path across `youtube.com` and `*.youtube.com`, including `/watch`, `/shorts`, `/results` and API/media paths. One exception permits all those paths and hosts until access expires. Path `/*` means all paths; an exact path such as `/` still limits a rule to that path. Other domains, such as `googlevideo.com` and `youtube-nocookie.com`, remain outside this rule. TLS interception covers matching hosts so paths can be inspected; CONNECT/SNI mismatches remain opaque tunnels. Cached pages, client-side navigation and already buffered media may avoid new requests or continue briefly; this is not device-wide VPN enforcement.
 
 ## Generate the local certificate authority
 

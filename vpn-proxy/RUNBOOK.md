@@ -76,11 +76,11 @@ A listening socket alone does not establish addon health; use the status command
 |---|---|
 | Many websites show proxy connection errors | Listener stopped or crashed while Mac routing remains enabled. Restore routing above, then inspect/start manually. |
 | Browser waits indefinitely | Proxy or upstream network may be stuck. Restore routing first; inspect status before restarting. There is no automatic hang recovery. |
-| Focus page appears on bare youtube.com | Expected Mon–Fri 08:00–17:00 local time without active access. Request a pass if eligible. |
+| Focus page appears on any youtube.com or subdomain page | Expected Mon–Fri 08:00–17:00 local time without active access. Request a pass if eligible. |
 | Pass has a recharge countdown | A 09:00 grant allows access until 09:15; next grant is available at 09:40 if quota remains. |
 | No passes left | Three used in this scheduled block. Recharge does not refill them. The next block starts with three. |
-| Homepage opens unexpectedly | Check schedule, active pass, routing, hostname and path. www/nonroot paths are deliberately allowed. Cache or SPA navigation can avoid a new request. |
-| Certificate error on youtube.com | Compute the local CA fingerprint as described in the README, then verify it in Keychain Access and check user SSL trust and the project confdir. Never bypass certificate errors or disable upstream verification as a fix. |
+| YouTube page opens unexpectedly | Check schedule, active pass, routing, hostname and path. All paths on the base domain, www, m and other youtube.com subdomains should block without an active exception. Cache or SPA navigation can avoid a new request. Buffered media or requests to other domains may continue. |
+| Certificate error on youtube.com or its subdomains | Compute the local CA fingerprint as described in the README, then verify it in Keychain Access and check user SSL trust and the project confdir. Never bypass certificate errors or disable upstream verification as a fix. |
 | Certificate error on an unrelated HTTPS host | It should tunnel without decryption. Restore routing, then inspect interception config and other VPN/proxy software. |
 | Works on Wi-Fi but not Ethernet | Settings are per network service. Inspect the active connection and its recorded original settings. |
 | Stops working after reboot | Start manually before enabling proxy settings. No launchctl job is used during development. |

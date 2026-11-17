@@ -109,17 +109,19 @@ def tunnel(proxy_port, connect_host, sni, upstream_port=443, verified=False):
         raw.close()
 
 
-def test_https_document_blocks_with_project_ca_and_portal_redirect(proxy):
+@pytest.mark.parametrize("host", ["youtube.com", "www.youtube.com", "m.youtube.com", "a.b.youtube.com"])
+@pytest.mark.parametrize("path", ["/?private=query", "/watch?v=test", "/shorts/test", "/results?search_query=test"])
+def test_https_document_blocks_with_project_ca_and_portal_redirect(proxy, host, path):
     port,_,_=proxy
-    with tunnel(port,'youtube.com','youtube.com',verified=True) as tls:
-        tls.sendall(b'GET /?private=query HTTP/1.1\r\nHost: youtube.com\r\nSec-Fetch-Mode: navigate\r\nSec-Fetch-Dest: document\r\nConnection: close\r\n\r\n')
+    with tunnel(port,host,host,verified=True) as tls:
+        tls.sendall(f'GET {path} HTTP/1.1\r\nHost: {host}\r\nSec-Fetch-Mode: navigate\r\nSec-Fetch-Dest: document\r\nConnection: close\r\n\r\n'.encode())
         response=http.client.HTTPResponse(tls);response.begin()
         assert response.status==303
         assert response.headers['Location'].endswith('/?target=youtube-home')
         assert 'private' not in response.headers['Location']
 
 
-@pytest.mark.parametrize('connect_host,sni',[('unlisted.invalid','unlisted.invalid'),('unlisted.invalid','youtube.com'),('youtube.com','unlisted.invalid')])
+@pytest.mark.parametrize('connect_host,sni',[('unlisted.invalid','unlisted.invalid'),('unlisted.invalid','youtube.com'),('youtube.com','unlisted.invalid'),('unlisted.invalid','www.youtube.com'),('www.youtube.com','unlisted.invalid'),('www.youtube.com','m.youtube.com'),('youtube.com.evil','youtube.com.evil')])
 def test_unlisted_or_mismatched_connect_sni_keeps_upstream_certificate(proxy,upstream,connect_host,sni):
     with tunnel(proxy[0],connect_host,sni) as tls:
         assert tls.getpeercert(binary_form=True)==upstream[1]

@@ -91,7 +91,7 @@ byId('task-form').addEventListener('submit', event => {
     input.value = '';
     byId('task-error').hidden = true;
     input.removeAttribute('aria-invalid');
-    byId('task-feedback').textContent = 'Task added.';
+    byId('task-feedback').textContent = '';
     undo = null;
     renderTasks();
     input.focus();
@@ -142,11 +142,11 @@ const duration = seconds => `${Math.max(1, Math.ceil(seconds / 60))} ${Math.ceil
 
 function renderFocus(data) {
   const states = {
-    ready: ['Focus time', 'The YouTube homepage is paused.'],
+    ready: ['Focus time', 'YouTube is paused.'],
     access: ['Temporary access is active', `About ${duration(data.access_seconds)} remaining. The same exception applies across matching tabs.`],
     recharging: ['Focus time · recharging', `Another exception is available in about ${duration(data.recharge_seconds)}, if any remain.`],
-    exhausted: ['Focus time · no exceptions left', 'The YouTube homepage stays paused until this focus block ends.'],
-    outside_focus: ['Outside focus time', 'The YouTube homepage is available.']
+    exhausted: ['Focus time · no exceptions left', 'YouTube stays paused until this focus block ends.'],
+    outside_focus: ['Outside focus time', 'YouTube is available.']
   };
   if (!states[data.state] || !Number.isInteger(data.remaining) || !Number.isInteger(data.quota) ||
       typeof data.csrf_token !== 'string' || data.target !== 'youtube-home') throw new Error('Invalid focus status');

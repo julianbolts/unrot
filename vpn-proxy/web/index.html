@@ -16,25 +16,24 @@
     <div class="content">
       <header class="brand">unrot<span aria-hidden="true">.</span></header>
       <section class="tasks" id="tasks" aria-labelledby="task-heading">
-        <h1 id="task-heading">What’s next?</h1>
-        <form id="task-form">
-          <label for="task-input">Add a task</label>
-          <div class="input-row">
-            <input id="task-input" name="task" placeholder="One thing to work on" maxlength="500" required autocomplete="off" aria-describedby="task-error">
-            <button class="primary" type="submit">Add</button>
-          </div>
-          <p id="task-error" class="error" hidden></p>
-        </form>
+        <p id="task-heading" class="task-intro"><em>Focusing on…</em></p>
         <div id="storage-warning" class="notice" role="status" hidden></div>
         <button id="reset-storage" type="button" class="text-button" hidden>Start a new task list</button>
         <p id="empty-tasks" class="empty">Your next task goes here.</p>
         <ul id="active-tasks" class="task-list" aria-label="Tasks"></ul>
         <div class="task-feedback">
-          <span id="task-feedback" role="status" aria-live="polite"></span>
+          <span id="task-feedback" class="sr-only" role="status" aria-live="polite"></span>
           <button id="undo" class="text-button" type="button" hidden>Undo</button>
         </div>
+        <form id="task-form">
+          <div class="input-row">
+            <input id="task-input" name="task" placeholder="Add a task" aria-label="Add a task" maxlength="500" required autocomplete="off" aria-describedby="task-error">
+            <button class="primary" type="submit">Add</button>
+          </div>
+          <p id="task-error" class="error" hidden></p>
+        </form>
         <details id="completed" class="completed">
-          <summary>Completed <span id="completed-count">(0)</span></summary>
+          <summary>completed <span id="completed-count">(0)</span></summary>
           <ul id="completed-tasks" class="task-list" aria-label="Completed tasks"></ul>
           <p class="retention">Keeps your 15 most recent completions.</p>
         </details>

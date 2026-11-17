@@ -10,7 +10,8 @@ Use localhost ports 10001 for the proxy and 10002 for the local controls if need
 
 No automatic commits. Keep certificate private keys/tokens/runtime files gitignored. Do not print them in chat or logs. Set your working directory to this project before running commands.
 
-Initial blocking scope: exactly the bare `youtube.com` homepage (empty path or `/`). Do not block www, other paths, video playback, APIs, or related domains. Parse URLs with a URL object; match hostname and root path, ignoring query strings. Use an extensible inline domain/path list and derive selective TLS interception from it. HTTPS interception is required to inspect paths.
+Blocking scope: every path on `youtube.com` and all its subdomains, configured as host `*.youtube.com` and path `/*`. A leading hostname wildcard includes the apex and any depth of subdomains; path `/*` includes the root and all paths. All hosts/paths share the same rule, exception allowance and recharge. Block watch, Shorts, search and API/media requests on matching hosts; unrelated domains such as googlevideo.com remain outside this rule. Parse URLs with a URL object, ignoring query strings for matching. Exact-path rules remain supported for future use. Derive selective TLS interception from the rule list. During focus, document navigations redirect to the portal and background requests receive 403. Cached/buffered content need not stop immediately.
+
 
 Approved timing: per-day editable schedule, initially Mon–Fri 08:00–17:00, Mac local timezone with America/New_York fallback. Reset three exceptions at each scheduled block. Access lasts 15 minutes, then 25 minutes must elapse before another grant; both durations configurable. Recharge does not refill the three-pass quota.
 
