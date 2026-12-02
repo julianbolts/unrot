@@ -53,17 +53,23 @@ function renderTasks(focusId = null) {
       const li = document.createElement('li');
       li.className = 'task-row';
       if (task.id === editingId) { li.append(editRow(task)); container.append(li); continue; }
-      const label = document.createElement('label');
+      // Not a <label>: only the checkbox itself toggles completion, not the text.
+      const label = document.createElement('div');
       label.className = 'task-label';
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
       checkbox.checked = task.completedOrder !== null;
       checkbox.disabled = storageProblem === 'corrupt';
       checkbox.dataset.taskId = task.id;
+      checkbox.setAttribute('aria-label', task.text);
       const text = document.createElement('span');
       text.textContent = task.text;
       checkbox.addEventListener('change', () => changeCompletion(task.id, checkbox.checked));
-      label.append(checkbox, text);
+      // A padded hit area around the box only, so near-misses still count.
+      const hit = document.createElement('label');
+      hit.className = 'check-hit';
+      hit.append(checkbox);
+      label.append(hit, text);
       const locked = storageProblem === 'corrupt';
       const actions = document.createElement('div');
       actions.className = 'task-actions';

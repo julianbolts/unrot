@@ -27,7 +27,7 @@ button { border-radius: 5px; min-height: 46px; padding: 10px 18px; line-height: 
 .primary:hover { background: #193c31; }
 .task-list { list-style: none; margin: 14px 0 0; padding: 0; }
 .task-list li { border-bottom: 1px solid #dcded2; }
-.task-label { display: flex; align-items: start; gap: 12px; padding: 15px 0; margin: 0; font-size: 1rem; line-height: 1.5; font-weight: 400; cursor: pointer; }
+.task-label { display: flex; align-items: start; gap: 12px; padding: 15px 0; margin: 0; font-size: 1rem; line-height: 1.5; font-weight: 400; cursor: default; }
 .task-label input { width: 21px; height: 21px; flex: 0 0 auto; margin: 2px 0 0; accent-color: #264f42; cursor: pointer; }
 .task-label span { overflow-wrap: anywhere; }
 .empty { font-size: .94rem; color: #5b6a61; margin: 25px 0 0; }
@@ -143,3 +143,7 @@ input::placeholder { color: #abb8ac; }
 .focus-actions .continue { margin-top: 0; }
 .retry-link { font-size: .8rem; padding: 8px 0; color: #8d9d90; text-decoration-color: #4f6253; overflow-wrap: anywhere; }
 .retry-link:hover { color: #c2d0bd; text-decoration-color: currentColor; }
+
+/* Padded click target around the checkbox only; negative margins keep the layout unchanged. */
+.check-hit { display: flex; flex: 0 0 auto; padding: 10px; margin: -10px; border-radius: 6px; font-size: inherit; font-weight: inherit; cursor: pointer; }
+.check-hit:hover { background: #1c2b23; }
