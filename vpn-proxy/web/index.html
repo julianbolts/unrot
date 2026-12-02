@@ -42,8 +42,11 @@
         <div class="focus-status"><span class="status-mark" aria-hidden="true"></span><h2 id="focus-heading">Checking focus status…</h2></div>
         <p id="focus-detail">Connecting to your local proxy.</p>
         <p id="focus-quota" class="quota"></p>
-        <button id="grant" type="button" class="secondary" disabled>Use a 15-minute exception</button>
-        <a id="continue" class="continue" href="https://youtube.com/" hidden>Continue to YouTube</a>
+        <div class="focus-actions">
+          <button id="grant" type="button" class="secondary" disabled>Use a 15-minute exception</button>
+          <a id="continue" class="continue" href="https://youtube.com/" hidden>Continue to YouTube</a>
+          <a id="retry-url" class="retry-link" hidden></a>
+        </div>
         <p id="focus-error" class="error" role="status" hidden></p>
         <button id="retry-status" class="text-button" type="button" hidden>Retry connection</button>
       </section>

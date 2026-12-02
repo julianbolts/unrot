@@ -4,6 +4,7 @@ from focus import Focus
 from policy import Policy
 from test_policy import FakeClock
 from config import GRANT_RULE_ID as GRANT
+from urllib.parse import parse_qs, urlsplit
 
 
 def flow(url, document=True):
@@ -15,12 +16,14 @@ def flow(url, document=True):
     return f
 
 
-def test_redirect_is_local_and_contains_no_private_query():
+def test_redirect_is_local_and_carries_rule_and_blocked_url():
     addon=Focus(Policy(clock=FakeClock()))
-    f=flow('https://youtube.com/?secret=not-for-portal')
+    f=flow('https://www.youtube.com/watch?v=abc&t=10')
     addon.requestheaders(f)
     assert f.response.status_code==303
-    assert f.response.headers['Location']==f'http://127.0.0.1:10002/?target={GRANT}'
+    location=urlsplit(f.response.headers['Location'])
+    assert (location.scheme,location.netloc,location.path)==('http','127.0.0.1:10002','/')
+    assert parse_qs(location.query)=={'rule':[GRANT],'url':['https://www.youtube.com/watch?v=abc&t=10']}
     assert f.response.headers['Cache-Control']=='no-store'
     bg=flow('https://youtube.com/',False);addon.requestheaders(bg)
     assert bg.response.status_code==403 and 'Location' not in bg.response.headers

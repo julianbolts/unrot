@@ -75,7 +75,9 @@ class Focus:
         headers = {**SECURITY_HEADERS}
         document = flow.request.method == "GET" and flow.request.headers.get("Sec-Fetch-Mode") == "navigate" and flow.request.headers.get("Sec-Fetch-Dest") == "document"
         if document:
-            headers["Location"] = ORIGIN + "/?" + urlencode({"target": rule.id})
+            # The blocked URL rides in the redirect so the portal can offer a retry;
+            # the proxy keeps no record of it.
+            headers["Location"] = ORIGIN + "/?" + urlencode({"rule": rule.id, "url": flow.request.url})
             flow.response = http.Response.make(303, b"", headers)
         else:
             headers["Content-Type"] = "text/plain; charset=utf-8"

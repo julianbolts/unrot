@@ -136,3 +136,10 @@ input::placeholder { color: #abb8ac; }
 .edit-form input { font-size: 1rem; padding: 6px 9px; background: transparent; }
 #active-tasks .edit-form input { font-size: clamp(1.35rem, 2vw, 1.75rem); line-height: 1.45; }
 .completed .edit-form input { font-size: .85rem; }
+
+/* Exception, continue and retry sit on one line, wrapping on narrow screens. */
+.focus-actions { display: flex; flex-wrap: wrap; align-items: center; column-gap: 18px; row-gap: 4px; margin-top: 20px; }
+.focus-actions .secondary { margin-top: 0; }
+.focus-actions .continue { margin-top: 0; }
+.retry-link { font-size: .8rem; padding: 8px 0; color: #8d9d90; text-decoration-color: #4f6253; overflow-wrap: anywhere; }
+.retry-link:hover { color: #c2d0bd; text-decoration-color: currentColor; }

@@ -112,7 +112,7 @@ Restore the original settings before stopping the process. For an originally unp
 
 ## Focus page and tasks
 
-Open **http://127.0.0.1:10002/**. Blocked document requests redirect to this isolated local origin. The dark page pairs the supplied poster with focus status, temporary access controls and a local todo list.
+Open **http://127.0.0.1:10002/**. Blocked document requests redirect to this isolated local origin, carrying the rule id and the blocked URL (`?rule=…&url=…`). A muted **Retry** link next to the exception button reopens the blocked URL, for example once the focus window ends, and a granted exception returns you to it. The dark page pairs the supplied poster with focus status, temporary access controls and a local todo list.
 
 Unfinished tasks stay visible. Completing a task moves it into the muted **Completed** list. Only the 15 most recently completed tasks are retained; the oldest completion is removed when a sixteenth is added. Reopening a task restores it to the unfinished list. There is no time-based expiry for unfinished tasks.
 

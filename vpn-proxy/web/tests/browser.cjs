@@ -10,7 +10,7 @@ const http = require('node:http');
   const root = path.resolve(__dirname, '..');
   const shots = path.resolve(process.env.SCREENSHOT_DIR || '.runtime/screenshots');
   fs.mkdirSync(shots, { recursive: true });
-  const ready = { csrf_token: 'fixture-token', target: 'youtube-home', state: 'ready', remaining: 3, quota: 3, access_seconds: 0, recharge_seconds: 0, access_minutes: 15, recharge_minutes: 25, return_url: 'https://youtube.com/' };
+  const ready = { csrf_token: 'fixture-token', target: 'youtube-main', state: 'ready', remaining: 3, quota: 3, access_seconds: 0, recharge_seconds: 0, access_minutes: 15, recharge_minutes: 25, return_url: 'https://youtube.com/' };
   let status = { ...ready };
   let grants = 0;
   const server = http.createServer(async (req, res) => {
@@ -20,7 +20,7 @@ const http = require('node:http');
     if (pathname === '/api/grant') {
       let body = ''; for await (const chunk of req) body += chunk;
       assert.equal(req.headers['x-csrf-token'], ready.csrf_token);
-      assert.deepEqual(JSON.parse(body), { target: 'youtube-home' });
+      assert.deepEqual(JSON.parse(body), { target: 'youtube-main' });
       grants++;
       status = { ...ready, state: 'access', remaining: 2, access_seconds: 900 };
       res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(status)); return;

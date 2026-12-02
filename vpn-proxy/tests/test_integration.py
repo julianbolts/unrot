@@ -13,6 +13,7 @@ import time
 import urllib.request
 import pytest
 from config import GRANT_RULE_ID as GRANT
+from urllib.parse import parse_qs, urlsplit
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -118,8 +119,8 @@ def test_https_document_blocks_with_project_ca_and_portal_redirect(proxy, host, 
         tls.sendall(f'GET {path} HTTP/1.1\r\nHost: {host}\r\nSec-Fetch-Mode: navigate\r\nSec-Fetch-Dest: document\r\nConnection: close\r\n\r\n'.encode())
         response=http.client.HTTPResponse(tls);response.begin()
         assert response.status==303
-        assert response.headers['Location'].endswith(f'/?target={GRANT}')
-        assert 'private' not in response.headers['Location']
+        query=parse_qs(urlsplit(response.headers['Location']).query)
+        assert query=={'rule':[GRANT],'url':[f'https://{host}{path}']}
 
 
 @pytest.mark.parametrize('connect_host,sni',[('unlisted.invalid','unlisted.invalid'),('unlisted.invalid','youtube.com'),('youtube.com','unlisted.invalid'),('unlisted.invalid','www.youtube.com'),('www.youtube.com','unlisted.invalid'),('www.youtube.com','m.youtube.com'),('youtube.com.evil','youtube.com.evil')])

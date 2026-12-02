@@ -247,8 +247,27 @@ renderTasks();
 let focusState = null;
 let requesting = false;
 let fetching = false;
-// Rule ids live in config.py; without a target the server picks its grant rule.
-const requestedTarget = new URLSearchParams(location.search).get('target');
+// Rule ids live in config.py; without a rule the server picks its grant rule.
+const params = new URLSearchParams(location.search);
+const requestedTarget = params.get('rule');
+const blockedUrl = (() => {
+  // Only http(s) destinations are offered; anything else (javascript:, data:, junk) is dropped.
+  try { const url = new URL(params.get('url')); return ['https:', 'http:'].includes(url.protocol) ? url : null; }
+  catch { return null; }
+})();
+// e.g. https://www.youtube.com/@Formula1/videos -> youtube.com/@Formula1/videos
+function shortUrl(url) {
+  const host = url.host.startsWith('www.') ? url.host.slice(4) : url.host;
+  const path = url.pathname === '/' ? '' : url.pathname.length > 20 ? `${url.pathname.slice(0, 20)}…` : url.pathname;
+  return host + path;
+}
+const retryLink = byId('retry-url');
+if (blockedUrl) {
+  retryLink.href = blockedUrl.href;
+  retryLink.textContent = `Retry ${shortUrl(blockedUrl)}`;
+  retryLink.title = blockedUrl.href;
+  retryLink.hidden = false;
+}
 const grant = byId('grant');
 const continueLink = byId('continue');
 const isHttpsUrl = value => { try { return new URL(value).protocol === 'https:'; } catch { return false; } };
@@ -320,9 +339,9 @@ grant.addEventListener('click', async () => {
     const data = await response.json();
     if (response.ok) {
       renderFocus(data);
-      // The destination must be the one the server reported for this rule before the grant.
+      // The server's rule must be unchanged; the blocked URL (if any) is where the user was headed.
       if (data.state !== 'access' || data.target !== target || data.return_url !== expectedReturn) throw new Error('Unexpected exception response. Refresh focus status.');
-      location.assign(data.return_url);
+      location.assign(blockedUrl ? blockedUrl.href : data.return_url);
     } else if (response.status === 409) {
       renderFocus(data);
     } else throw new Error('The exception could not be requested. Retry the connection.');
