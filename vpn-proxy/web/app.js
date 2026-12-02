@@ -1,4 +1,4 @@
-import { STORAGE_KEY, addTask, emptyState, loadTasks, saveTasks, setCompleted } from '/todos.mjs';
+import { STORAGE_KEY, addTask, deleteTask, editTask, emptyState, loadTasks, restoreTask, saveTasks, setCompleted } from '/todos.mjs';
 
 const byId = id => document.getElementById(id);
 const input = byId('task-input');
@@ -6,6 +6,31 @@ let storage;
 try { storage = window.localStorage; } catch { storage = null; }
 let { state: tasks, problem: storageProblem } = loadTasks(storage);
 let undo = null;
+let editingId = null;
+
+const ICONS = {
+  edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z',
+  delete: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6'
+};
+const TOOLTIPS = { edit: 'Edit', delete: 'Delete' };
+function iconButton(kind, label, onClick, disabled) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'icon-button';
+  button.dataset.action = kind;
+  button.setAttribute('aria-label', label);
+  button.dataset.tooltip = TOOLTIPS[kind];
+  button.disabled = disabled;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', ICONS[kind]);
+  svg.append(path);
+  button.append(svg);
+  button.addEventListener('click', onClick);
+  return button;
+}
 
 function storageNotice() {
   const warning = byId('storage-warning');
@@ -26,6 +51,8 @@ function renderTasks(focusId = null) {
     container.replaceChildren();
     for (const task of list) {
       const li = document.createElement('li');
+      li.className = 'task-row';
+      if (task.id === editingId) { li.append(editRow(task)); container.append(li); continue; }
       const label = document.createElement('label');
       label.className = 'task-label';
       const checkbox = document.createElement('input');
@@ -37,7 +64,13 @@ function renderTasks(focusId = null) {
       text.textContent = task.text;
       checkbox.addEventListener('change', () => changeCompletion(task.id, checkbox.checked));
       label.append(checkbox, text);
-      li.append(label);
+      const locked = storageProblem === 'corrupt';
+      const actions = document.createElement('div');
+      actions.className = 'task-actions';
+      actions.append(
+        iconButton('edit', `Edit task: ${task.text}`, () => startEdit(task.id), locked),
+        iconButton('delete', `Delete task: ${task.text}`, () => removeTask(task.id), locked));
+      li.append(label, actions);
       container.append(li);
     }
   }
@@ -46,11 +79,80 @@ function renderTasks(focusId = null) {
   byId('undo').hidden = !undo;
   byId('undo').disabled = storageProblem === 'corrupt';
   storageNotice();
+  if (editingId) {
+    const field = byId('edit-input');
+    if (field) { if (focusId === 'edit') { field.focus(); field.select(); } }
+    else editingId = null;
+    if (focusId === 'edit') return;
+  }
   if (focusId) {
     const checkbox = [...document.querySelectorAll('[data-task-id]')].find(node => node.dataset.taskId === focusId);
     if (checkbox && !checkbox.closest('details:not([open])')) checkbox.focus();
     else input.focus();
   }
+}
+
+function editRow(task) {
+  const form = document.createElement('form');
+  form.className = 'edit-form';
+  const field = document.createElement('input');
+  field.id = 'edit-input';
+  field.value = task.text;
+  field.maxLength = 500;
+  field.required = true;
+  field.autocomplete = 'off';
+  field.setAttribute('aria-label', 'Edit task');
+  let done = false;
+  const finish = save => {
+    if (done) return;
+    done = true;
+    if (save) saveEdit(task.id, field.value); else cancelEdit(task.id);
+  };
+  form.addEventListener('submit', event => { event.preventDefault(); finish(true); });
+  field.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); finish(false); } });
+  field.addEventListener('blur', () => finish(true));
+  form.append(field);
+  return form;
+}
+
+function startEdit(id) {
+  if (!latestTasks() || !tasks.tasks.some(task => task.id === id)) { renderTasks(); return; }
+  editingId = id;
+  byId('task-feedback').textContent = '';
+  renderTasks('edit');
+}
+
+function cancelEdit(id) {
+  editingId = null;
+  renderTasks(id);
+}
+
+function saveEdit(id, text) {
+  editingId = null;
+  if (!latestTasks()) { renderTasks(); return; }
+  const before = tasks.tasks.find(task => task.id === id);
+  // An emptied field is treated as cancel rather than deletion.
+  if (!before || !text.trim() || text.trim() === before.text) { renderTasks(id); return; }
+  tasks = editTask(tasks, id, text);
+  undo = { type: 'edit', id, text: before.text };
+  persist();
+  byId('task-feedback').textContent = 'Task updated.';
+  renderTasks(id);
+}
+
+function removeTask(id) {
+  if (!latestTasks()) { renderTasks(); return; }
+  const index = tasks.tasks.findIndex(task => task.id === id);
+  if (index < 0) { renderTasks(); return; }
+  const task = tasks.tasks[index];
+  const peers = tasks.tasks.filter(item => (item.completedOrder === null) === (task.completedOrder === null));
+  if (task.completedOrder !== null) peers.sort((a, b) => b.completedOrder - a.completedOrder);
+  const at = peers.findIndex(item => item.id === id);
+  tasks = deleteTask(tasks, id);
+  undo = { type: 'delete', task, index };
+  persist();
+  byId('task-feedback').textContent = 'Task deleted.';
+  renderTasks((peers[at + 1] || peers[at - 1])?.id || 'input');
 }
 
 function latestTasks() {
@@ -76,7 +178,7 @@ function changeCompletion(id, complete) {
   const activeBefore = tasks.tasks.filter(item => item.completedOrder === null);
   const index = activeBefore.findIndex(item => item.id === id);
   tasks = setCompleted(tasks, id, complete);
-  undo = { id, complete: !complete };
+  undo = { type: 'complete', id, complete: !complete };
   persist();
   byId('task-feedback').textContent = complete ? 'Task completed.' : 'Task reopened.';
   renderTasks(complete ? (activeBefore[index + 1] || activeBefore[index - 1])?.id || 'input' : id);
@@ -104,12 +206,22 @@ byId('task-form').addEventListener('submit', event => {
 });
 byId('undo').addEventListener('click', () => {
   if (!undo || !latestTasks()) return;
-  const { id, complete } = undo;
-  tasks = setCompleted(tasks, id, complete);
+  const action = undo;
   undo = null;
+  let message, focus;
+  if (action.type === 'delete') {
+    tasks = restoreTask(tasks, action.task, action.index);
+    [message, focus] = ['Task restored.', action.task.id];
+  } else if (action.type === 'edit') {
+    if (tasks.tasks.some(task => task.id === action.id)) tasks = editTask(tasks, action.id, action.text);
+    [message, focus] = ['Edit undone.', action.id];
+  } else {
+    tasks = setCompleted(tasks, action.id, action.complete);
+    [message, focus] = [action.complete ? 'Task completed again.' : 'Task reopened.', action.complete ? 'input' : action.id];
+  }
   persist();
-  byId('task-feedback').textContent = complete ? 'Task completed again.' : 'Task reopened.';
-  renderTasks(complete ? 'input' : id);
+  byId('task-feedback').textContent = message;
+  renderTasks(focus);
 });
 byId('reset-storage').addEventListener('click', () => {
   tasks = emptyState();
@@ -135,9 +247,11 @@ renderTasks();
 let focusState = null;
 let requesting = false;
 let fetching = false;
-const target = new URLSearchParams(location.search).get('target') || 'youtube-home';
+// Rule ids live in config.py; without a target the server picks its grant rule.
+const requestedTarget = new URLSearchParams(location.search).get('target');
 const grant = byId('grant');
 const continueLink = byId('continue');
+const isHttpsUrl = value => { try { return new URL(value).protocol === 'https:'; } catch { return false; } };
 const duration = seconds => `${Math.max(1, Math.ceil(seconds / 60))} ${Math.ceil(seconds / 60) === 1 ? 'minute' : 'minutes'}`;
 
 function renderFocus(data) {
@@ -149,7 +263,8 @@ function renderFocus(data) {
     outside_focus: ['Outside focus time', 'YouTube is available.']
   };
   if (!states[data.state] || !Number.isInteger(data.remaining) || !Number.isInteger(data.quota) ||
-      typeof data.csrf_token !== 'string' || data.target !== 'youtube-home') throw new Error('Invalid focus status');
+      typeof data.csrf_token !== 'string' || typeof data.target !== 'string' || !data.target ||
+      (requestedTarget && data.target !== requestedTarget) || !isHttpsUrl(data.return_url)) throw new Error('Invalid focus status');
   focusState = data;
   const [heading, detail] = states[data.state];
   byId('focus-heading').textContent = heading;
@@ -158,6 +273,7 @@ function renderFocus(data) {
   grant.textContent = `Use a ${data.access_minutes || 15}-minute exception`;
   grant.hidden = data.state === 'access' || data.state === 'outside_focus';
   grant.disabled = requesting || data.state !== 'ready';
+  continueLink.href = data.return_url;
   continueLink.hidden = !['access', 'outside_focus'].includes(data.state);
   byId('focus-error').hidden = true;
   byId('retry-status').hidden = true;
@@ -180,8 +296,9 @@ async function refreshStatus() {
   if (fetching || requesting || document.hidden) return;
   fetching = true;
   try {
-    if (target !== 'youtube-home') throw new Error('Unknown page target. Open the portal without a target to continue.');
-    const response = await fetch(`/api/state?target=${encodeURIComponent(target)}`, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    const query = requestedTarget ? `?target=${encodeURIComponent(requestedTarget)}` : '';
+    const response = await fetch(`/api/state${query}`, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    if (response.status === 400) throw new Error('Unknown page target. Open the portal without a target to continue.');
     if (!response.ok) throw new Error('Could not read focus status. Retry the connection.');
     renderFocus(await response.json());
   } catch (error) { showFocusError(error.message || 'Could not connect to the local proxy.'); }
@@ -190,6 +307,7 @@ async function refreshStatus() {
 
 grant.addEventListener('click', async () => {
   if (!focusState || focusState.state !== 'ready' || requesting) return;
+  const { target, return_url: expectedReturn } = focusState;
   requesting = true;
   grant.disabled = true;
   grant.textContent = 'Requesting exception…';
@@ -202,8 +320,8 @@ grant.addEventListener('click', async () => {
     const data = await response.json();
     if (response.ok) {
       renderFocus(data);
-      // Both the target and final destination are fixed to the approved rule.
-      if (data.state !== 'access' || data.return_url !== 'https://youtube.com/') throw new Error('Unexpected exception response. Refresh focus status.');
+      // The destination must be the one the server reported for this rule before the grant.
+      if (data.state !== 'access' || data.target !== target || data.return_url !== expectedReturn) throw new Error('Unexpected exception response. Refresh focus status.');
       location.assign(data.return_url);
     } else if (response.status === 409) {
       renderFocus(data);

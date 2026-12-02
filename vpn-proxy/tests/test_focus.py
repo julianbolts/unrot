@@ -3,6 +3,7 @@ from mitmproxy import http
 from focus import Focus
 from policy import Policy
 from test_policy import FakeClock
+from config import GRANT_RULE_ID as GRANT
 
 
 def flow(url, document=True):
@@ -19,7 +20,7 @@ def test_redirect_is_local_and_contains_no_private_query():
     f=flow('https://youtube.com/?secret=not-for-portal')
     addon.requestheaders(f)
     assert f.response.status_code==303
-    assert f.response.headers['Location']=='http://127.0.0.1:10002/?target=youtube-home'
+    assert f.response.headers['Location']==f'http://127.0.0.1:10002/?target={GRANT}'
     assert f.response.headers['Cache-Control']=='no-store'
     bg=flow('https://youtube.com/',False);addon.requestheaders(bg)
     assert bg.response.status_code==403 and 'Location' not in bg.response.headers
@@ -44,7 +45,7 @@ def test_host_mismatch_cannot_bypass_url_policy():
 
 def test_shared_state_grant_allows_homepage():
     addon=Focus(Policy(clock=FakeClock()))
-    addon.policy.grant('youtube-home')
+    addon.policy.grant(GRANT)
     for host in ('youtube.com', 'www.youtube.com', 'm.youtube.com', 'a.b.youtube.com'):
         for path in ('/', '/watch?v=x', '/shorts/1', '/youtubei/v1/browse'):
             f=flow(f'https://{host}{path}');addon.requestheaders(f)

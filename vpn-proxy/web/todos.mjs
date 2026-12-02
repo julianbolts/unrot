@@ -24,10 +24,33 @@ export function validateState(value) {
 }
 
 export function addTask(state, text, id) {
-  text = text.trim();
-  if (!text || text.length > 500) throw new Error('Enter a task with 1–500 characters.');
+  text = cleanText(text);
   if (!id || state.tasks.some(task => task.id === id)) throw new Error('Task ID must be unique');
   return { ...state, tasks: [...state.tasks, { id, text, completedOrder: null, completedAt: null }] };
+}
+
+function cleanText(text) {
+  text = text.trim();
+  if (!text || text.length > 500) throw new Error('Enter a task with 1–500 characters.');
+  return text;
+}
+
+export function editTask(state, id, text) {
+  text = cleanText(text);
+  if (!state.tasks.some(task => task.id === id)) return state;
+  return { ...state, tasks: state.tasks.map(task => task.id === id ? { ...task, text } : task) };
+}
+
+export function deleteTask(state, id) {
+  return { ...state, tasks: state.tasks.filter(task => task.id !== id) };
+}
+
+// Puts a deleted task back at its old position; a no-op if the id came back meanwhile.
+export function restoreTask(state, task, index) {
+  if (state.tasks.some(item => item.id === task.id)) return state;
+  const tasks = [...state.tasks];
+  tasks.splice(Math.min(Math.max(index, 0), tasks.length), 0, { ...task });
+  return validateState({ ...state, tasks });
 }
 
 export function setCompleted(state, id, completed, now = Date.now()) {

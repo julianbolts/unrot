@@ -12,6 +12,7 @@ import threading
 import time
 import urllib.request
 import pytest
+from config import GRANT_RULE_ID as GRANT
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -117,7 +118,7 @@ def test_https_document_blocks_with_project_ca_and_portal_redirect(proxy, host, 
         tls.sendall(f'GET {path} HTTP/1.1\r\nHost: {host}\r\nSec-Fetch-Mode: navigate\r\nSec-Fetch-Dest: document\r\nConnection: close\r\n\r\n'.encode())
         response=http.client.HTTPResponse(tls);response.begin()
         assert response.status==303
-        assert response.headers['Location'].endswith('/?target=youtube-home')
+        assert response.headers['Location'].endswith(f'/?target={GRANT}')
         assert 'private' not in response.headers['Location']
 
 
@@ -140,7 +141,7 @@ def test_intercepted_host_header_mismatch_rejected(proxy):
 def test_stateful_controls_shared_over_real_socket(proxy):
     _,origin,opener=proxy
     with opener.open(origin+'/api/state') as r: status=json.load(r)
-    req=urllib.request.Request(origin+'/api/grant',data=b'{"target":"youtube-home"}',headers={'Origin':origin,'X-CSRF-Token':status['csrf_token'],'Content-Type':'application/json'},method='POST')
+    req=urllib.request.Request(origin+'/api/grant',data=json.dumps({'target':GRANT}).encode(),headers={'Origin':origin,'X-CSRF-Token':status['csrf_token'],'Content-Type':'application/json'},method='POST')
     with opener.open(req) as r: granted=json.load(r)
     assert granted['state']=='access' and granted['remaining']==2
     with opener.open(origin+'/api/state') as r: again=json.load(r)

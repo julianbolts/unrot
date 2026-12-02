@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 import pytest
 from policy import Policy, Clock, match_url, load_rules, interception_patterns
+from config import GRANT_RULE_ID as GRANT
 
 
 class FakeClock:
@@ -18,9 +19,9 @@ class FakeClock:
 
 
 def test_exact_match_and_rule_derived_interception():
-    rules = load_rules([{"id":"youtube-home","host":"youtube.com","path":"/"}, {"id":"other","host":"example.com","path":"/feed"}])
+    rules = load_rules([{"id":GRANT,"host":"youtube.com","path":"/"}, {"id":"other","host":"example.com","path":"/feed"}])
     for url in ("https://youtube.com", "https://YOUTUBE.com/", "http://youtube.com/?a=secret"):
-        assert match_url(url, rules).id == "youtube-home"
+        assert match_url(url, rules).id == GRANT
     for url in ("https://www.youtube.com/", "https://youtube.com/watch?v=x", "https://youtube.com/shorts/1", "https://youtube.com/results?q=x", "https://youtube.com.evil/", "https://evil/?youtube.com/"):
         assert match_url(url, rules) is None
     assert match_url("https://example.com/feed?x=1", rules).id == "other"
@@ -33,7 +34,7 @@ def test_schedule_exact_boundaries_weekends_and_new_block():
     assert p.snapshot()["state"] == "outside_focus"
     c.advance(1)
     assert p.snapshot()["state"] == "ready"
-    p.grant("youtube-home")
+    p.grant(GRANT)
     c.advance(9*3600)
     assert p.snapshot()["state"] == "outside_focus"
     c.advance(15*3600)
@@ -46,26 +47,26 @@ def test_schedule_exact_boundaries_weekends_and_new_block():
 def test_three_passes_duplicate_sleep_and_exact_recharge():
     c = FakeClock(); p = Policy(clock=c)
     for remaining in (2, 1, 0):
-        ok, _, state = p.grant("youtube-home")
+        ok, _, state = p.grant(GRANT)
         assert ok and state["remaining"] == remaining
         deadline = p.access_deadline
         c.advance(10)
-        assert p.grant("youtube-home")[0]
+        assert p.grant(GRANT)[0]
         assert p.access_deadline == deadline and p.used == 3-remaining
         c.advance(890)
         assert p.snapshot()["state"] == "recharging"
-        assert not p.grant("youtube-home")[0]
+        assert not p.grant(GRANT)[0]
         c.advance(1499)
-        assert not p.grant("youtube-home")[0]
+        assert not p.grant(GRANT)[0]
         c.advance(1)
     assert p.snapshot()["state"] == "exhausted"
-    assert not p.grant("youtube-home")[0]
+    assert not p.grant(GRANT)[0]
     # Restart explicitly resets memory.
     assert Policy(clock=c).snapshot()["remaining"] == 3
 
 
 def test_elapsed_ignores_wall_adjustments_and_named_zone_change_resets():
-    c=FakeClock(); p=Policy(clock=c); p.grant("youtube-home")
+    c=FakeClock(); p=Policy(clock=c); p.grant(GRANT)
     c.wall -= timedelta(minutes=30)
     c.tick += 900
     assert p.snapshot()["state"] == "recharging"
@@ -76,19 +77,19 @@ def test_elapsed_ignores_wall_adjustments_and_named_zone_change_resets():
 
 def test_end_truncates_grant_and_new_block_discards_recharge():
     c=FakeClock("2026-11-16T21:59:00+00:00"); p=Policy(clock=c)
-    assert p.grant("youtube-home")[2]["access_seconds"] == 60
+    assert p.grant(GRANT)[2]["access_seconds"] == 60
     c.advance(60)
     assert p.snapshot()["state"] == "outside_focus"
     c.advance(15*3600)
     assert p.snapshot()["state"] == "ready"
-    assert p.grant("youtube-home")[0]
+    assert p.grant(GRANT)[0]
 
 
 def test_multiple_blocks_same_day():
     schedule={day:[] for day in ("mon","tue","wed","thu","fri","sat","sun")}
     schedule["mon"]=[("08:00","09:00"),("09:00","10:00")]
     c=FakeClock("2026-11-16T13:59:59+00:00"); p=Policy(clock=c,schedule=schedule)
-    p.grant("youtube-home"); c.advance(1)
+    p.grant(GRANT); c.advance(1)
     assert p.snapshot()["state"] == "ready" and p.used == 0
 
 
@@ -114,7 +115,7 @@ def test_native_suspend_aware_clock_advances():
 
 def test_wildcard_matches_apex_and_subdomains_with_safe_boundaries():
     import re
-    rules = load_rules([{"id": "youtube-home", "host": "*.youtube.com", "path": "/"}])
+    rules = load_rules([{"id": GRANT, "host": "*.youtube.com", "path": "/"}])
     pattern = interception_patterns(rules)[0]
     for host in ("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "a.b.youtube.com"):
         assert match_url(f"https://{host}/?x=1", rules) is rules[0]
@@ -141,7 +142,7 @@ def test_all_host_and_path_variants_share_access_and_recharge():
                 ("youtube.com", "www.youtube.com", "m.youtube.com", "a.b.youtube.com")
                 for path in ("/", "/watch?v=x", "/shorts/1", "/results?q=x", "/youtubei/v1/browse")]
     assert all(rule and policy.blocked(rule) for rule in variants)
-    assert policy.grant("youtube-home")[0]
+    assert policy.grant(GRANT)[0]
     assert all(not policy.blocked(rule) for rule in variants)
     assert policy.used == 1
     clock.advance(900)
@@ -150,7 +151,7 @@ def test_all_host_and_path_variants_share_access_and_recharge():
 
 
 def test_all_paths_rule_has_safe_canonical_return_url():
-    rules = load_rules([{"id": "youtube-home", "host": "*.youtube.com", "path": "/*"}])
+    rules = load_rules([{"id": GRANT, "host": "*.youtube.com", "path": "/*"}])
     assert rules[0].return_url == "https://youtube.com/"
     for path in ("", "/", "/watch?v=x", "/shorts/1", "/a/b/c", "/%2Ffoo", "/youtubei/v1/browse"):
         assert match_url(f"https://www.youtube.com{path}", rules) is rules[0]

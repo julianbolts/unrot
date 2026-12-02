@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addTask, emptyState, loadTasks, saveTasks, setCompleted, STORAGE_KEY, validateState } from '../todos.mjs';
+import { addTask, deleteTask, editTask, emptyState, loadTasks, restoreTask, saveTasks, setCompleted, STORAGE_KEY, validateState } from '../todos.mjs';
 const memory = () => { const data = new Map(); return { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) }; };
 
 test('task text persists unchanged as data, with reload and unfinished tasks retained', () => {
@@ -54,4 +54,23 @@ test('rejects malformed, duplicate, inconsistent and oversized records', () => {
   }
   assert.throws(() => addTask(emptyState(), '   ', 'id'));
   assert.throws(() => addTask(emptyState(), 'x'.repeat(501), 'id'));
+});
+test('edits trim and validate text without touching completion state', () => {
+  let state = setCompleted(addTask(addTask(emptyState(), 'One', 'a'), 'Two', 'b'), 'b', true, 5);
+  state = editTask(state, 'b', '  Two, revised  ');
+  assert.deepEqual(state.tasks[1], { id: 'b', text: 'Two, revised', completedOrder: 1, completedAt: 5 });
+  assert.throws(() => editTask(state, 'a', '   '), /1–500/);
+  assert.throws(() => editTask(state, 'a', 'x'.repeat(501)), /1–500/);
+  assert.equal(editTask(state, 'missing', 'Text'), state);
+});
+test('delete removes one task and restore puts it back in place once', () => {
+  let state = setCompleted(addTask(addTask(addTask(emptyState(), 'One', 'a'), 'Two', 'b'), 'Three', 'c'), 'b', true, 5);
+  const removed = state.tasks[1];
+  const deleted = deleteTask(state, 'b');
+  assert.deepEqual(deleted.tasks.map(task => task.id), ['a', 'c']);
+  assert.equal(deleted.nextCompletion, state.nextCompletion);
+  const restored = restoreTask(deleted, removed, 1);
+  assert.deepEqual(restored.tasks, state.tasks);
+  assert.equal(restoreTask(restored, removed, 0), restored);
+  assert.doesNotThrow(() => validateState(restored));
 });

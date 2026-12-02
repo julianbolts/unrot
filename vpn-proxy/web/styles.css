@@ -118,3 +118,21 @@ input::placeholder { color: #abb8ac; }
 .content > .brand { margin-bottom: 0; flex-shrink: 0; }
 .content > .tasks { margin-block: auto; padding-block: 36px; flex-shrink: 0; }
 .content > .focus-panel { margin-top: 0; flex-shrink: 0; }
+
+/* Task row actions: muted ghost icons, revealed on row hover or keyboard focus. */
+.task-row { display: flex; align-items: center; gap: 8px; }
+.task-row .task-label { flex: 1 1 auto; min-width: 0; }
+.task-actions { display: flex; gap: 2px; flex: 0 0 auto; opacity: 0; transition: opacity .15s ease; }
+.task-row:hover .task-actions, .task-row:focus-within .task-actions { opacity: 1; }
+.icon-button { position: relative; display: inline-grid; place-items: center; width: 30px; height: 30px; min-height: 0; padding: 0; color: #7f9184; background: transparent; border: 0; border-radius: 5px; }
+.icon-button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.icon-button:hover:not(:disabled), .icon-button:focus-visible { color: #d8e1cc; background: #213028; }
+.icon-button[data-action="delete"]:hover:not(:disabled) { color: #f1b994; }
+.icon-button:focus-visible { outline-offset: 1px; }
+.icon-button::after { content: attr(data-tooltip); position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); padding: 3px 7px; font-size: .72rem; line-height: 1.4; white-space: nowrap; color: #ecede2; background: #26362d; border: 1px solid #415345; border-radius: 4px; opacity: 0; pointer-events: none; transition: opacity .12s ease .3s; }
+.icon-button:hover::after, .icon-button:focus-visible::after { opacity: 1; }
+@media (hover: none) { .task-actions { opacity: .6; } }
+.edit-form { flex: 1 1 auto; min-width: 0; padding: 9px 0; }
+.edit-form input { font-size: 1rem; padding: 6px 9px; background: transparent; }
+#active-tasks .edit-form input { font-size: clamp(1.35rem, 2vw, 1.75rem); line-height: 1.45; }
+.completed .edit-form input { font-size: .85rem; }
