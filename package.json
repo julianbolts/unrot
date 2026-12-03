@@ -1,7 +1,0 @@
-{
-  "name": "unrot",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "scripts": { "test": "TZ=America/New_York node --test tests/*.test.js" }
-}
